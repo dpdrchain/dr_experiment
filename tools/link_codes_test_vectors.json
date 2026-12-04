@@ -1,6 +1,6 @@
 {
  "format": "dpdr-link-codes-v1",
- "about": "Test vectors for the link code entries (see SETUP.md, Link codes). The codes here are reserved: the script never generates them, so they are in no real table. \"input\" is what is typed; \"code\" is it with surrounding spaces removed and upper-cased. Keys and ciphertext are lower-case hex; \"plaintext\" is the 128 decrypted bytes (ASCII, padded with spaces). Every \"must_fail\" entry has to fail the integrity check (or be rejected as malformed).",
+ "about": "Test vectors for the link code entries (see SETUP.md, Link codes). The codes here are reserved: the script never generates them, so they are in no real table. \"input\" is what is typed; \"code\" is it with surrounding spaces removed and upper-cased. A plaintext with \"kind\":\"study\" and no slot is a study code (one per SONA study). Keys and ciphertext are lower-case hex; \"plaintext\" is the 128 decrypted bytes (ASCII, padded with spaces). Every \"must_fail\" entry has to fail the integrity check (or be rejected as malformed).",
  "vectors": [
   {
    "input": "  TESTVECTRA23 ",
@@ -68,6 +68,42 @@
     "link_id": "main_participant_065",
     "phase": "main",
     "slot": 65
+   }
+  },
+  {
+   "input": "TESTVECTRE23",
+   "code": "TESTVECTRE23",
+   "lookup_key": "1dd4c6440102e3cdfccbfc5ea00384b99b23e4076e4784d33ae1917896f577a3",
+   "encryption_key_hex": "eea56fe11e44233521ebb5c6641b1e3ef0cdb34e40fb4f06ad6cb74b3d155c14",
+   "integrity_key_hex": "0786eee41d6b24b08b2c63d8e464a742a072a2ffcab8bbf3658c8d1448a0e94e",
+   "plaintext": "{\"group\":\"participant\",\"kind\":\"study\",\"link_id\":\"main_participant_study\",\"phase\":\"main\"}                                        ",
+   "ciphertext_hex": "4409214873973fcd94439b0eb01e603bc8d8bc471afe632b7af0b2215e719f8023e8cad8d295d159794ac3703ff9f0f414a21a0df1e51c268f0a3123934d0778cd1c5ce2af7fa0e37b0a288713e0f5271755b55653b470fa195ef89f6273f93f64edb384e60537beec1043fc354b829c851176258647b0211ca2c85feb62e827",
+   "tag_hex": "c402ef233754ca3cfc6affcf6ad84027dccc0dfb13f01bad890dcfa46d059377",
+   "entry": "RAkhSHOXP82UQ5sOsB5gO8jYvEca/mMrevCyIV5xn4Aj6MrY0pXRWXlKw3A/+fD0FKIaDfHlHCaPCjEjk00HeM0cXOKvf6DjewoohxPg9ScXVbVWU7Rw+hle+J9ic/k/ZO2zhOYFN77sEEP8NUuCnIURdiWGR7AhHKLIX+ti6CfEAu8jN1TKPPxq/89q2EAn3MwN+xPwG62JDc+kbQWTdw==",
+   "decrypted": {
+    "group": "participant",
+    "kind": "study",
+    "link_id": "main_participant_study",
+    "phase": "main",
+    "slot": null
+   }
+  },
+  {
+   "input": "testvectrf45",
+   "code": "TESTVECTRF45",
+   "lookup_key": "e3b4e63f383470345dd570d59b27f7502ac62593cd8ef1d672353ca00e458c31",
+   "encryption_key_hex": "a3798787c3c3d31ca1db517375c0112e2e635dd920d8bed8318c66fcc1845a06",
+   "integrity_key_hex": "65a199762af8797b76579a325b2ec1c672f9abe1db5601823ab466046db59de5",
+   "plaintext": "{\"group\":\"control\",\"kind\":\"study\",\"link_id\":\"test_control_study\",\"phase\":\"test\"}                                                ",
+   "ciphertext_hex": "e7594f693c9cf1756fbaa8374fed8ea7b88854d548aae6389448a63c51dd5a3d061183bddcb14cefcecf6c65d3e33a9b778d6cb1ad3201f2b446b72b68b2c2e1ea9c3d74df63744f9ed70cb9a12f0ccc72a912b1eedd56ff8994f0ad59e77109cfdf4ebeca2b95c654578a41aba04edaa58cfea671d1548641d54245e7583deb",
+   "tag_hex": "6a54f5b3fe6fe2a615952522d77b417f2ecf8c0d498b276783226d1d54a6ae26",
+   "entry": "51lPaTyc8XVvuqg3T+2Op7iIVNVIquY4lEimPFHdWj0GEYO93LFM787PbGXT4zqbd41ssa0yAfK0RrcraLLC4eqcPXTfY3RPntcMuaEvDMxyqRKx7t1W/4mU8K1Z53EJz99OvsorlcZUV4pBq6BO2qWM/qZx0VSGQdVCRedYPetqVPWz/m/iphWVJSLXe0F/Ls+MDUmLJ2eDIm0dVKauJg==",
+   "decrypted": {
+    "group": "control",
+    "kind": "study",
+    "link_id": "test_control_study",
+    "phase": "test",
+    "slot": null
    }
   }
  ],

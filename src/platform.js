@@ -19,12 +19,27 @@
  *       loads, because it decides whether the DataPipe plugin is loaded —
  *       a dev session switched to 'local' on Pavlovia keeps it.
  *
- *   Platform.datapipeId()      the DataPipe experiment for the responses
- *   Platform.contactDatapipeId()   ... and for the contact file
- *       dev.html: ALWAYS the test experiments (CONFIG.datapipe.
- *       test_experiment_id, CONFIG.contact_datapipe.test_experiment_id),
- *       index.html: ALWAYS experiment_id. (Pavlovia has no DataPipe: its
- *       responses go to the Pavlovia project, as before.)
+ *   Platform.route()           'test' | 'pilot' | 'main': whose DataPipe
+ *       experiments this session uses (CONFIG.datapipe):
+ *         'test'  every dev.html session; a test code (individual or
+ *                 study); a superuser ID typed on a real (pilot or main)
+ *                 study link, from the moment the ID is accepted
+ *         'pilot' / 'main'  the phase of the link's code
+ *   Platform.rerouted()        true when a superuser ID on a real study
+ *       link sent the session to the test experiments
+ *   Platform.datapipeId()      the DataPipe experiment for the responses:
+ *       test.responses, or <phase>.<group>
+ *   Platform.contactDatapipeId()   ... for the contact file: test.contact,
+ *       or <phase>.contact
+ *   Platform.conditionId()     the experiment a study-code session asks for
+ *       its condition (slot): its responses experiment, the same as
+ *       datapipeId(). (Pavlovia has no DataPipe: its responses go to the
+ *       Pavlovia project, as before, and a study code is refused there.)
+ *   Platform.completionURL()   where the session returns to SONA, or null:
+ *       index.html, study code, DataPipe (GitHub Pages) only; the SONA
+ *       completion URL of the study (CONFIG.sona.completion_urls), or for
+ *       the test route the test URL (empty: no redirect). The sona_id is
+ *       added by main.js.
  *
  *   Platform.libraries()       'bundled' | 'pavlovia'
  *       The copy actually loaded. 'pavlovia' (Pavlovia's own lib/vendors/)
@@ -79,13 +94,40 @@ var Platform = (function () {
     return (_loadPlatform === 'pavlovia') ? 'results_file' : 'datapipe';
   }
 
+  // A superuser ID typed on a real (pilot or main) study link.
+  function rerouted() {
+    return !window.DEV_MODE && typeof Loader !== 'undefined' && Loader.isStudy() &&
+           Loader.linkPhase() !== 'test' &&
+           typeof ParticipantID !== 'undefined' && ParticipantID.isSuperuser();
+  }
+
+  function route() {
+    if (window.DEV_MODE) return 'test';
+    var phase = (typeof Loader !== 'undefined') ? Loader.linkPhase() : null;
+    if (phase === 'pilot' || phase === 'main') return rerouted() ? 'test' : phase;
+    return 'test';
+  }
+
   function datapipeId() {
-    var d = CONFIG.datapipe || {};
-    return window.DEV_MODE ? (d.test_experiment_id || '') : (d.experiment_id || '');
+    var d = CONFIG.datapipe || {}, r = route();
+    if (r === 'test') return (d.test && d.test.responses) || '';
+    var g = (typeof Loader !== 'undefined') ? Loader.group() : null;
+    return (d[r] && g && d[r][g]) || '';
   }
   function contactDatapipeId() {
-    var d = CONFIG.contact_datapipe || {};
-    return window.DEV_MODE ? (d.test_experiment_id || '') : (d.experiment_id || '');
+    var d = CONFIG.datapipe || {}, r = route();
+    if (r === 'test') return (d.test && d.test.contact) || '';
+    return (d[r] && d[r].contact) || '';
+  }
+  function conditionId() { return datapipeId(); }
+
+  function completionURL() {
+    if (window.DEV_MODE || name() !== 'github') return null;
+    if (typeof Loader === 'undefined' || !Loader.isStudy() || !Loader.sonaId()) return null;
+    var u = (CONFIG.sona && CONFIG.sona.completion_urls) || {};
+    var r = route();
+    var url = (r === 'test') ? u.test : (u[r] && u[r][Loader.group()]);
+    return url ? String(url) : null;
   }
 
   function libraries() {
@@ -156,8 +198,12 @@ var Platform = (function () {
     name:                name,
     loadPlatform:        function () { return _loadPlatform; },
     contactStorage:      contactStorage,
+    route:               route,
+    rerouted:            rerouted,
     datapipeId:          datapipeId,
     contactDatapipeId:   contactDatapipeId,
+    conditionId:         conditionId,
+    completionURL:       completionURL,
     libraries:           libraries,
     isPavloviaPilotLink: isPavloviaPilotLink,
     loaded:              function () { return _loaded.slice(); },

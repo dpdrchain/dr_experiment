@@ -89,7 +89,6 @@ var Record = (function () {
   // row of the file.
   // -----------------------------------------------------------------------
   function stampSessionStart(jsPsych) {
-    var a = Loader.assignment() || { blocks: [] };
     var props = {
       experiment_name:      CONFIG.experiment.name,
       experiment_version:   CONFIG.experiment.version,
@@ -106,16 +105,20 @@ var Record = (function () {
       link_id:              Loader.linkId(),
       link_phase:           Loader.linkPhase(),
       group:                Loader.group(),
-      slot:                 Loader.slot(),
       interview_date:       Loader.interviewDate(),
 
-      // The package, and this slot's row of assignment.json.
+      // SONA (study codes only; null otherwise): the participant's SONA
+      // survey code from the link.
+      sona_id:              Loader.sonaId(),
+      // Whose DataPipe experiments the session uses (test / pilot / main),
+      // and whether a superuser ID on a real study link sent it to the
+      // test ones (both updated once the ID is accepted).
+      datapipe_route:       Platform.route(),
+      rerouted_to_test:     false,
+
+      // The package.
       stimulus_set:         Loader.stimulusSet(),
       design_version:       (Loader.design() || {}).version || null,
-      assignment_row:       Loader.assignmentRowNumber(Loader.slot()),
-      assign_block_order:   (a.block_order === undefined) ? null : a.block_order,
-      assign_set_mapping:   (a.set_mapping === undefined) ? null : a.set_mapping,
-      assign_order:         (a.order === undefined) ? null : a.order,
 
       session_start_time:   sessionStartISO(),
 
@@ -128,16 +131,7 @@ var Record = (function () {
       device_pixel_ratio:   window.devicePixelRatio,
       user_agent:           navigator.userAgent,
     };
-    // Per block position: the episode, set, list and practice file the
-    // assignment row names, and the practice settings, from the package's
-    // design.json (practice_by_block, practice_feedback_by_block_position).
     [1, 2].forEach(function (p) {
-      var blk = null;
-      a.blocks.forEach(function (x) { if (x.position === p) blk = x; });
-      props['b' + p + '_episode']  = blk ? blk.episode  : null;
-      props['b' + p + '_set']      = blk ? blk.set      : null;
-      props['b' + p + '_list']     = blk ? blk.list     : null;
-      props['b' + p + '_practice'] = blk ? blk.practice : null;
       props['practice_trials_b' + p]   = Loader.practiceCount(p);
       props['practice_feedback_b' + p] = Loader.practiceFeedback(p);
       props['block' + p + '_start'] = null;
@@ -148,6 +142,39 @@ var Record = (function () {
     props.rest_end   = null;
     props.catch_fail_total = null;
     jsPsych.data.addProperties(props);
+    stampSlot(jsPsych);
+  }
+
+  // The slot and this slot's row of assignment.json. At the start for an
+  // individual code (or dev.html ?slot=); for a study code (SONA) null at
+  // the start and stamped again once DataPipe has given the slot (main.js),
+  // which also reaches the rows already recorded.
+  //   slot_source         'code' | 'datapipe' | 'url' (dev.html ?slot=)
+  //   datapipe_condition  DataPipe's number (0 to conditions - 1); slot =
+  //                       it + 1. null unless slot_source is 'datapipe'.
+  function stampSlot(jsPsych) {
+    var a = Loader.assignment() || { blocks: [] };
+    var props = {
+      slot:                 Loader.slot(),
+      slot_source:          Loader.slotSource(),
+      datapipe_condition:   Loader.datapipeCondition(),
+      assignment_row:       Loader.assignmentRowNumber(Loader.slot()),
+      assign_block_order:   (a.block_order === undefined) ? null : a.block_order,
+      assign_set_mapping:   (a.set_mapping === undefined) ? null : a.set_mapping,
+      assign_order:         (a.order === undefined) ? null : a.order,
+    };
+    // Per block position: the episode, set, list and practice file the
+    // assignment row names (the practice settings, from the package's
+    // design.json, are stamped at the start).
+    [1, 2].forEach(function (p) {
+      var blk = null;
+      a.blocks.forEach(function (x) { if (x.position === p) blk = x; });
+      props['b' + p + '_episode']  = blk ? blk.episode  : null;
+      props['b' + p + '_set']      = blk ? blk.set      : null;
+      props['b' + p + '_list']     = blk ? blk.list     : null;
+      props['b' + p + '_practice'] = blk ? blk.practice : null;
+    });
+    jsPsych.data.addProperties(props);
   }
 
   // Who is running the session, once the ID screen has accepted an ID.
@@ -155,8 +182,10 @@ var Record = (function () {
   // (link_phase 'test') — ParticipantID.isTest().
   function stampParticipant(jsPsych, participantId, isTest) {
     jsPsych.data.addProperties({
-      participant_id: participantId,
-      is_test:        !!isTest,
+      participant_id:   participantId,
+      is_test:          !!isTest,
+      datapipe_route:   Platform.route(),
+      rerouted_to_test: Platform.rerouted(),
     });
   }
 
@@ -369,10 +398,26 @@ var Record = (function () {
   // dev.html sessions start with dev_ (on every platform, and inside the
   // name Pavlovia builds), so they stand out without opening them:
   //     dev_participant_Z_21121989_v5c_180_2026-11-30T14-12-40.csv
+  //   <phase>_<group>_<sona_id or participant ID>_<set>_<Japan time>.csv
+  // with dev_ in front on dev.html, and no <phase>_ when the session has
+  // no link code (dev.html ?group= and ?slot=). The SONA ID for a
+  // study-code (SONA) session, else the participant ID.
   function sessionFilename(participantId) {
     var set = Loader.stimulusSet();
-    return devPrefix() + (Loader.group() || 'nogroup') + '_' + participantId + '_' + set + '_' +
+    return _namePrefix() + (Loader.sonaId() || participantId) + '_' + set + '_' +
            sessionStamp() + '.csv';
+  }
+
+  // The contact file: <phase>_<group>_contact_<sona_id or participant
+  // ID>_<Japan time>.csv, with the same dev_ and phase rules.
+  function contactFilename(participantId) {
+    return _namePrefix() + 'contact_' + (Loader.sonaId() || participantId) + '_' +
+           sessionStamp() + '.csv';
+  }
+
+  function _namePrefix() {
+    var phase = Loader.linkPhase();
+    return devPrefix() + (phase ? phase + '_' : '') + (Loader.group() || 'nogroup') + '_';
   }
 
   // 'dev_' on dev.html, '' on index.html: the start of every file name.
@@ -410,6 +455,7 @@ var Record = (function () {
 
   return {
     stampSessionStart: stampSessionStart,
+    stampSlot:         stampSlot,
     stampParticipant:  stampParticipant,
     stampSessionEnd:   stampSessionEnd,
     keyToSide:         keyToSide,
@@ -421,6 +467,7 @@ var Record = (function () {
     markBlockEnd:      markBlockEnd,
     markRest:          markRest,
     sessionFilename:   sessionFilename,
+    contactFilename:   contactFilename,
     devPrefix:         devPrefix,
     dataFilename:      dataFilename,
     state:             state,

@@ -20,22 +20,29 @@ Pavlovia project's `data/` folder.
 Each completed session uploads one CSV, named:
 
 ```
-<group>_<participant_id>_<stimulus_set>_<session start, Japan time>.csv
-e.g. participant_R_9rJJWk01c767jE8_v5c_180_2026-11-30T14-10-40.csv
-     control_R_4EWNe48BIB50mVI_v5c_180_2026-11-30T15-02-11.csv
+<phase>_<group>_<sona_id or participant_id>_<stimulus_set>_<session start, Japan time>.csv
+e.g. main_participant_1234567_v5c_180_2026-11-30T14-10-40.csv      (SONA)
+     pilot_control_R_4EWNe48BIB50mVI_v5c_180_2026-11-30T15-02-11.csv  (individual code)
 ```
 
-The **group comes first**, so the two groups can be told apart without
-opening the files. **`dev.html` sessions** (test runs, including the short
-test link) start with **`dev_`**, on every platform:
-`dev_participant_Z_21121989_v5c_180_2026-11-30T14-10-40.csv`. They upload
-only to the **test** DataPipe experiments
-(`CONFIG.datapipe.test_experiment_id`), never to the real ones.
+The **phase and group come first**, so the phases and groups can be told
+apart without opening the files. Then the participant's **SONA ID** for a
+session recruited through SONA (a study code, `sona_id`), else the
+participant ID (an individual code). **`dev.html` sessions** (test runs,
+including the short test link) start with **`dev_`**, on every platform
+(`dev_test_participant_Z_21121989_v5c_180_….csv`), and have no
+`<phase>_` when they were started without a code (`?group=` and `?slot=`).
+
+Each phase has its own DataPipe experiments (responses per group, one for
+the contact files; SETUP.md, §3): a pilot or main session uploads only to
+the experiments of its phase. **Every `dev.html` session, every test code,
+and a superuser ID on a real study link** upload only to the **test**
+experiments (`datapipe_route = test`), never to the real ones.
 
 The stamp is the **start of the session** (when the consent screen
 appeared) in **Japan time** (UTC+9, whatever time zone the participant's
 computer uses), written `YYYY-MM-DDTHH-MM-SS`. It is **the same stamp as in
-that session's contact file** (`<group>_contact_<participant_id>_<stamp>.csv`, §15),
+that session's contact file** (`<phase>_<group>_contact_<sona_id or participant_id>_<stamp>.csv`, §15),
 and in the file a participant downloads if the upload fails, so the files
 of one session can be matched by name. It equals `session_start_time`
 (which is in UTC) plus 9 hours.
@@ -44,11 +51,12 @@ Times **inside** the file are UTC (ISO 8601, ending in `Z`).
 
 **On Pavlovia** (`platform = pavlovia`) the file is stored in the Pavlovia
 project's `data/` folder. Pavlovia builds the name itself (its plugin is
-left unchanged): it adds the project name in front, so the group comes
-**second**, and `_SESSION_` and its own date at the end:
+left unchanged): it adds the project name in front, so the phase comes
+**second**, and `_SESSION_` and its own date at the end (study codes, and
+so SONA, are not used on Pavlovia):
 
 ```
-<project>_<group>_<participant_id>_v5c_180_<session start, Japan time>_SESSION_<YYYY-MM-DD_HHhMM.SS.mmm>.csv
+<project>_<phase>_<group>_<participant_id>_v5c_180_<session start, Japan time>_SESSION_<YYYY-MM-DD_HHhMM.SS.mmm>.csv
 ```
 
 The middle part is the GitHub file name without `.csv`. Pavlovia's date at
@@ -59,9 +67,13 @@ that. A pilot run
 downloaded to the computer that ran it.
 
 A full session produces **1254 rows** (1255 on Pavlovia, one or two more
-if ID entry needed a retry) and about **200 columns** (202 for participants,
-196 for controls, `link_id`, `link_phase`, the full-screen totals and the
-short-link columns included; two more, `fullscreen_exit` and
+if ID entry needed a retry; a SONA session one more, the
+`condition_request` row, and one more per "try again" screen) and about
+**205 columns** (207 for participants, 201 for controls, `link_id`, `link_phase`,
+the SONA and slot columns, the full-screen totals and the short-link
+columns included; a SONA session 4 more, the columns of its
+`condition_request` row, and one more, `condition_failures`, after a "try
+again" screen; two more, `fullscreen_exit` and
 `fullscreen_exit_ms`, when the page left full screen at least once). Each interruption that was resumed adds about six rows
 (the `resume` row, full screen, the window check, the download start, and
 inside a block its preload gate and reinstatement screen) and, once, the 12
@@ -86,16 +98,26 @@ early exits also leave no file, by design:
 
 A link without a valid code never starts, so it leaves no file either.
 There are two screens: **"Invalid link"** for a missing, unknown,
-malformed or edited code, and **"The link could not be checked"** when the
+malformed or edited code (or a SONA study link without a valid `sona_id`),
+and **"The link could not be checked"** when the
 public file `data/links/codes.json` could not be loaded or the browser
 lacks Web Crypto. A link that has already been completed in that browser
 shows only the completion message and leaves no file (except a test code;
-README, "Interruptions").
+for a SONA study link, the same study and the same `sona_id`; README,
+"Interruptions").
 
 If the upload itself fails (network problem, "Enable data collection"
 switched off on DataPipe, or Pavlovia not Running / out of credits), the
 final screen offers the participant a button to download the CSV and email
 it to you, so that session is not lost.
+
+**Returning to SONA** (study-code sessions on `index.html`). Only after
+DataPipe has confirmed that the responses were saved, the final screen
+says that the participant will be returned to SONA and does so after 5
+seconds (a button does it at once), to the SONA study's completion URL
+with the `sona_id` added. After a failed upload there is no automatic
+return: the button appears below the email instruction once the file has
+been downloaded. Nothing is written to the data by the return itself.
 
 Name and email, if given, are **not** in this file on GitHub Pages
 (`contact_storage = datapipe`). They go to a separate file in a separate
@@ -152,7 +174,9 @@ of trials also carry `block_position` (1 or 2).
 | — | Pavlovia session opened | `pavlovia_init` | 1 | **Pavlovia only.** Nothing recorded |
 | 4 | Size check | `size_check` | 0 | **developer screen, off for participants** (dev preset only) |
 | 5 | Participant details (ID + optional name and email) | `participant_id` | 1 | the ID, how it arrived, and **whether** a name / email was given (§5); on Pavlovia also `contact_name`, `contact_email` |
-| — | ID stamp, background download start | *(empty)* | 2 | — |
+| — | ID stamp | *(empty)* | 1 | — |
+| 5a | **SONA only:** the slot from DataPipe | `condition_request`, `condition_retry` | 1 + … | one `condition_request` row per request (`condition_ok`, `condition_error`, `condition_experiment`, `condition_attempt`); a `condition_retry` row (`condition_failures`) per "try again" screen. The slot is then on every row (`slot`, `slot_source = datapipe`, `datapipe_condition`, §5) |
+| — | Background download start | *(empty)* | 1 | — |
 | 6a | Set-up screen: position of the computer, no phone or other devices | `setup` | 1 | nothing but its `rt` (time on the screen). No checkbox |
 | 6b | Brightness (charger, automatic features, lighting) | `calibration_brightness` | 1 | `brightness_confirmed`, `lighting_confirmed` (session-level) |
 | 7 | Gamma match | *(empty)* | 3 | `gamma_*` (session-level, §5) |
@@ -214,10 +238,15 @@ These repeat identically on every row, so read them from any row with
 | column | example | notes |
 |---|---|---|
 | `participant_id` | `R_9rJJWk01c767jE8` | links to the CDS-29 record. Case-sensitive. **`NOID_DRCHAIN26_…`** (prefix + 8 random characters) when the participant gave a name and email but no ID — see below |
-| `link_id` | `main_participant_017` | the link, from its code (`?code=`): `<phase>_<group>_<slot, 3 digits or more>`. The same `link_id` is in the researcher's private code table, so a session joins to it (and to the `pid`, `idate` and `tester` typed there) without the code. **Never the code itself**: the code, its lookup key and its encrypted entry are never recorded. Empty for a `dev.html` session run with the old parameters |
+| `link_id` | `main_participant_017` | the link, from its code (`?code=`): `<phase>_<group>_<slot, 3 digits or more>`, or for a SONA study code `<phase>_<group>_study` (everyone in that SONA study shares it; `sona_id` tells them apart). The same `link_id` is in the researcher's private code table, so a session joins to it (and to the `pid`, `idate` and `tester` typed there) without the code. **Never the code itself**: the code, its lookup key and its encrypted entry are never recorded. Empty for a `dev.html` session run with the old parameters |
 | `link_phase` | `test` / `pilot` / `main` | the code's phase. **`test` codes set `is_test = True`**. Empty for a `dev.html` session run with the old parameters |
 | `group` | `participant` / `control` | from the link's code (`dev.html`: also `?group=`). A link without a valid code does not start, so this is never empty in a saved file |
-| `slot` | `37` | from the link's code (`dev.html`: also `?slot=`): a whole number, 1 or more. Slots are numbered from 1 within each phase and group, so pilot slot 3 and main slot 3 use the same row; `link_phase` tells them apart |
+| `slot` | `37` | a whole number, 1 or more. **SONA (a study code):** DataPipe's condition + 1 (1–128), given after the ID screen and stamped on every row, the earlier ones included. **An individual code:** from the code (`dev.html`: also `?slot=`). Slots are numbered from 1 within each phase and group, so pilot slot 3 and main slot 3 use the same row; `link_phase` tells them apart. A fallback individual code uses its fixed slot and does not move DataPipe's counter, so its slot can repeat one the counter gave |
+| `slot_source` | `datapipe` | where the slot came from: **`datapipe`** (a study code: DataPipe's condition assignment), **`code`** (an individual code), **`url`** (`dev.html` `?slot=`) |
+| `datapipe_condition` | `36` | DataPipe's number for a study-code session (0–127); `slot = datapipe_condition + 1`. Empty otherwise |
+| `sona_id` | `1234567` | the participant's SONA survey code, from the link (`?sona_id=`), for a study-code (SONA) session; also in the file names. Empty for an individual code (its `sona_id`, if any, is ignored). Probably different for the same person in different SONA studies, so it does not replace `participant_id` |
+| `datapipe_route` | `main` | whose DataPipe experiments the session used: `pilot`, `main`, or `test` (every `dev.html` session, a test code, or a superuser ID on a real study link) |
+| `rerouted_to_test` | `False` | `True` when a superuser ID (`Z_21121989`, `CHAIN_2026`) was typed on a real (pilot or main) SONA study link: the session then used the test counter and the test experiments, and used up no real slot |
 | `interview_date` | empty | **always empty for `index.html` sessions**: the link carries only a code, and the interview date stays in the researcher's private table, to be added afterwards (join on `link_id`). `dev.html` still fills it from `?idate=YYYY-MM-DD` |
 | `consent_given` | `True` | always `True` in a saved file (declining saves nothing): the one checkbox, the approved consent sentence ("I have understood the explanation above and, of my own free will, agree to participate in this study."), was ticked and "I agree, continue" pressed. The checkbox does not ask about age. Empty only for dev sessions run with the consent screen off |
 | `is_test` | `False` | `True` when a test ID was used (`Z_21121989`, yours, or `CHAIN_2026`, colleagues), **or** the session was started with a test code (`link_phase = test`) |
@@ -646,7 +675,9 @@ For a complete, usable session:
 |---|---|
 | `is_test`, `is_dev`, `shortened` | all `False` |
 | `rest_skipped`, `short_catch_added_b1`, `short_catch_added_b2` | all `False` |
-| `link_id`, `link_phase` | `link_phase` `pilot` or `main`; `link_id` = `<link_phase>_<group>_<slot, 3 digits>` |
+| `link_id`, `link_phase` | `link_phase` `pilot` or `main`; `link_id` = `<link_phase>_<group>_<slot, 3 digits>` (individual code) or `<link_phase>_<group>_study` (SONA) |
+| `datapipe_route`, `rerouted_to_test` | `datapipe_route` = `link_phase`; `rerouted_to_test` `False` |
+| `slot_source`, `datapipe_condition`, `sona_id` | SONA: `datapipe`, `slot - 1`, not empty; individual code: `code`, empty, empty |
 | `participant_id` | a real ID, or `NOID_…` with `contact_saved = True` |
 | `group` | `participant` or `control`, and the first part of the file name |
 | `slot`, `assignment_row` | a whole number; `assignment_row == (slot - 1) % 64 + 1` |
@@ -706,9 +737,10 @@ Pavlovia there is no contact file: name and email are in the response file
 
 If a participant gives a name or email on the ID screen, those values are
 uploaded **straight away**, as a separate one-row CSV, to a separate
-DataPipe experiment (`contact_datapipe.experiment_id`, now `T8mzFmXrMcjw`,
-a **test** experiment until data collection) and its own Zenodo record
-(`[Zenodo record — to complete]`) — even if the session is never finished.
+DataPipe experiment, the contact experiment of the session's phase
+(`CONFIG.datapipe.<phase>.contact`; the test one, `T8mzFmXrMcjw`, for
+`datapipe_route = test`), and its own Zenodo record — even if the session
+is never finished.
 They are removed from the response data before anything else happens, so
 the response files stay pseudonymised. (The ID screen tells
 participants that their name and email are stored separately from their
@@ -716,8 +748,9 @@ answers; neither it nor the approved consent text says that they are
 uploaded straight away.)
 
 ```
-<group>_contact_<participant_id>_<session start, Japan time>.csv
-e.g. participant_contact_R_9rJJWk01c767jE8_2026-11-30T14-10-40.csv
+<phase>_<group>_contact_<sona_id or participant_id>_<session start, Japan time>.csv
+e.g. main_participant_contact_1234567_2026-11-30T14-10-40.csv
+     pilot_control_contact_R_4EWNe48BIB50mVI_2026-11-30T15-02-11.csv
 ```
 
 The stamp is the **same** as in the session's response file name (§1),
@@ -726,6 +759,7 @@ although the contact file is uploaded earlier.
 | column | meaning |
 |---|---|
 | `participant_id` | the link to the response file and to the CDS-29 record. For a participant who gave no ID, the generated `NOID_DRCHAIN26_…` ID — the same as in their response file, and the only link between the two |
+| `sona_id` | the SONA survey code of a SONA session; empty otherwise |
 | `name`, `email` | as typed. Either may be empty |
 | `is_test`, `is_dev` | same meaning as in the response data (`is_test` is also `True` for a test code) |
 | `stimulus_set`, `language` | for convenience |

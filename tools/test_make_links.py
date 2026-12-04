@@ -261,6 +261,43 @@ class MakeLinks(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn('inside this repository', out)
 
+    def test_sona_links(self):
+        rc, out = self.links('--sona', '--lang', 'ja')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('make_link_codes.py --extend --study', out)       # no study codes yet
+        rc, out = run(CODES, '--private-dir', self.priv, '--public-out', self.pub, '--extend', '--study')
+        self.assertEqual(rc, 0, out)
+        table = {r['link_id']: r for r in read_rows(self.priv / 'link_codes_private.csv')}
+        rc, out = self.links('--sona', '--lang', 'ja', '--public-file', self.pub)
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Wrote 4 SONA study links', out)
+        f = self.priv / 'links_private_sona_ja.csv'
+        rows = read_rows(f)
+        self.assertEqual([r['link_id'] for r in rows],
+                         ['pilot_participant_study', 'pilot_control_study',
+                          'main_participant_study', 'main_control_study'])
+        for r in rows:
+            self.assertEqual(r['slot'], '')
+            self.assertEqual(r['link'], BASE + '?code=' + table[r['link_id']]['code'] +
+                             '&sona_id=%SURVEY_CODE%&lang=ja')
+        self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600)
+        for r in rows:
+            self.assertNotIn(table[r['link_id']]['code'], out)          # printed only with --show
+        # The test study links, and one group.
+        rc, out = self.links('--sona', '--phase', 'test')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([r['link_id'] for r in read_rows(self.priv / 'links_private_sona_test.csv')],
+                         ['test_participant_study', 'test_control_study'])
+        rc, out = self.links('--sona', '--phase', 'main', '--group', 'control', '--show')
+        self.assertEqual(rc, 0, out)
+        self.assertIn(table['main_control_study']['code'], out)
+        # The individual links leave the study codes out.
+        rc, out = self.links()
+        self.assertEqual(rc, 0, out)
+        self.assertFalse([r for r in read_rows(self.priv / 'links_private.csv') if r['slot'] == ''])
+        rc, out = self.links('--sona', '--dev-short', 41)
+        self.assertEqual(rc, 2, out)
+
     def test_gitignore(self):
         lines = (HERE.parent / '.gitignore').read_text().split()
         self.assertIn('links_private*.csv', lines)

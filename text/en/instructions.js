@@ -713,6 +713,40 @@ var TEXT_EN = {
     fail_button:  'Download my responses',
     fail_done:    'The file has been downloaded. Thank you. Once you have ' +
                   'emailed it, you may close this page.',
+
+    // SONA (study-code sessions on index.html): the participant is sent
+    // back to SONA. body_sona and fail_done_sona replace body and fail_done
+    // there (the same text without "you may close this page"); sona_body
+    // and its button follow body_sona after a confirmed save (automatic
+    // after a few seconds); sona_after_download and the button appear
+    // below the email instruction once the file has been downloaded.
+    body_sona:    '<p>Your responses have been saved.</p>' +
+                  '<p>Thank you very much for taking part in this study.</p>',
+    fail_done_sona: 'The file has been downloaded. Thank you.',
+    sona_body:    '<p>You will now be returned to SONA, where your participation ' +
+                  'will be recorded. This will happen automatically in a few ' +
+                  'seconds.</p>',
+    sona_button:  'Return to SONA now',
+    sona_after_download:
+                  '<p>After you have emailed the file, please click the button ' +
+                  'below to return to SONA, where your participation will be ' +
+                  'recorded.</p>',
+  },
+
+  // --- The slot of a SONA session (DataPipe's condition assignment) --------
+  // wait: while DataPipe is asked (usually under a second). The "try again"
+  // screen when the request fails; retry_again is added from the second
+  // failure on ({CONTACT} is CONFIG.researcher_contact).
+  condition: {
+    wait:         'Please wait a moment.',
+    retry_title:  'Please try again in a few minutes',
+    retry_body:   '<p>The study could not be prepared because of a connection ' +
+                  'problem. Please wait a few minutes, then click the button ' +
+                  'below to try again. Your answers so far have been kept.</p>',
+    retry_again:  '<p>The study could still not be prepared. Please wait a few ' +
+                  'more minutes and try again. If the problem continues, please ' +
+                  'contact {CONTACT}.</p>',
+    retry_button: 'Try again',
   },
 
   // --- Session: reload, resuming, completion ----------------------------

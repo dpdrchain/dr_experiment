@@ -20,7 +20,10 @@
  * from a link code, ?code=, opened as on index.html. When both are given,
  * the code wins. Until the group and slot are valid the presets are
  * disabled. The slot decides the episode order, the lists and the practice
- * files (assignment.json), shown in the table.
+ * files (assignment.json), shown in the table. A STUDY code (SONA) gives
+ * no slot: with a valid ?sona_id= the session asks the TEST responses
+ * experiment's condition counter after the ID screen (dev.html never asks
+ * a real experiment and never returns to SONA).
  *
  * Presets set CONFIG.blocks (including blocks.positions, which block
  * positions run), CONFIG.calibration and CONFIG.limits, then hand control
@@ -360,7 +363,11 @@ var DevMenu = (function () {
     var group = Loader.group();
     var slot  = Loader.slot();
     var a     = Loader.assignment();
-    var ready = !!(group && slot && a);
+    // A study code (SONA): no slot until DataPipe's TEST counter gives one
+    // after the ID screen (dev.html never asks a real experiment, and never
+    // returns to SONA); it needs a valid ?sona_id=.
+    var study = Loader.isStudy();
+    var ready = !!(group && ((slot && a) || (study && !Loader.sonaProblem())));
 
     var html =
       '<div class="dev-menu">' +
@@ -389,8 +396,15 @@ var DevMenu = (function () {
                   ? '<code>' + _esc(Loader.linkId()) + '</code>, phase <code>' +
                     _esc(Loader.linkPhase()) + '</code>' +
                     (Loader.linkPhase() === 'test' ? ' (test code: is_test = true)' : '') +
-                    ' &mdash; group and slot come from the code (it wins over ' +
-                    '<code>?group=</code> and <code>?slot=</code>). <a href="' +
+                    (study
+                      ? ' &mdash; a STUDY code (SONA): group from the code, the slot from ' +
+                        'the TEST experiment\'s condition counter after the ID screen; ' +
+                        'sona_id <code>' + _esc(Loader.sonaId() || '') + '</code>' +
+                        (Loader.sonaProblem() ? ' <b class="dev-missing">' +
+                          _esc(Loader.sonaProblem()) + '</b>' : '') + '; no return to SONA ' +
+                        'from dev.html. <a href="'
+                      : ' &mdash; group and slot come from the code (it wins over ' +
+                        '<code>?group=</code> and <code>?slot=</code>). <a href="') +
                     _link({ code: null }) + '">Remove the code</a>'
                   : '<b class="dev-missing">' + _esc(ls.status === 'unchecked'
                       ? 'could not be checked' : 'INVALID') + '</b>: ' + _esc(ls.reason) +
@@ -404,7 +418,10 @@ var DevMenu = (function () {
               : '<b class="dev-missing">none &mdash; choose one below</b>') + '</td></tr>';
     html += '<tr><th>slot</th><td>' + (slot
               ? '<code>' + slot + '</code> &rarr; assignment row ' + summary.assignment_row
-              : '<b class="dev-missing">none &mdash; choose one below</b>') + '</td></tr>';
+              : (study ? 'from DataPipe (test experiment <code>' + _esc(Platform.conditionId()) +
+                         '</code>) after the ID screen'
+                       : '<b class="dev-missing">none &mdash; choose one below</b>')) +
+            '</td></tr>';
     if (a) {
       html += '<tr><th>blocks</th><td>' + a.blocks.map(function (b) {
         return b.position + ': <b>' + _esc(b.episode) + '</b>, set ' + _esc(b.set) +
@@ -418,7 +435,7 @@ var DevMenu = (function () {
     html += '<tr><th>platform</th><td><code>' + _esc(Platform.name()) + '</code>' +
             (CONFIG.platform === 'auto' ? ' (auto, from this address)' : ' (set in config.js)') +
             ' &mdash; presets save locally; the upload test saves via <code>' +
-            _esc(_uploadPlatform()) + '</code> (DataPipe: always the test experiments, ' +
+            _esc(_uploadPlatform()) + '</code> (DataPipe: dev.html always uses the test experiments, ' +
             '<code>' + _esc(Platform.datapipeId()) + '</code> and, for the contact file, <code>' +
             _esc(Platform.contactDatapipeId()) + '</code>; file names start with ' +
             '<code>dev_</code>)</td></tr>';

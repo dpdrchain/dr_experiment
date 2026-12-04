@@ -77,43 +77,75 @@ the branch or folder is wrong.
 
 ## 3. DataPipe
 
-The values are already in `config.js`:
+`config.js` names **eight DataPipe experiments**: two test experiments and
+six real ones (pilot and main: responses per group, and one contact file
+experiment per phase).
 
 ```js
 datapipe: {
-  experiment_id:      'VoYGtg5yKGr2',  // TEST experiment — replace before data collection
-  test_experiment_id: 'VoYGtg5yKGr2',  // dev.html uploads: keep the TEST experiment
+  test:  { responses: 'VoYGtg5yKGr2', contact: 'T8mzFmXrMcjw' },
+  pilot: { participant: '[PILOT PARTICIPANT RESPONSES ID]',
+           control:     '[PILOT CONTROL RESPONSES ID]',
+           contact:     '[PILOT CONTACT ID]' },
+  main:  { participant: '[MAIN PARTICIPANT RESPONSES ID]',
+           control:     '[MAIN CONTROL RESPONSES ID]',
+           contact:     '[MAIN CONTACT ID]' },
+  conditions: 128,
+  condition_timeout_ms: 20000,
   zenodo_record: '[Zenodo record — to complete]',
 }
 ```
 
-`index.html` always uploads to `experiment_id`. **`dev.html` always uploads
-to `test_experiment_id`**: the short test links (§6), the menu's "Upload
-test", and the contact file of any dev session
-(`contact_datapipe.test_experiment_id`, `T8mzFmXrMcjw`). When you put the
-real experiments in `experiment_id`, leave `test_experiment_id` as it is.
-Test runs then never reach the real data. `validate.js` warns while the
-two are still equal.
+**Which session uses which.** Every session saves its responses and its
+contact file (name, email) to the experiments of its phase; the responses
+also go by group:
 
-DataPipe stores each uploaded file on **Zenodo** (the mechanism is the same
-as it was with OSF). **Both experiment IDs in `config.js` (responses and
-contact details) are the test experiments**, kept so the code can be tested
-end to end; their data mix with older test sessions. Before data collection,
-create new DataPipe experiments for v5c, connect each to its Zenodo record,
-and put the new IDs in `config.js` (`README.md`, "Before data collection").
+| session | responses | contact file | slot of a study code (SONA) |
+|---|---|---|---|
+| every `dev.html` session | `test.responses` | `test.contact` | the test counter |
+| a test code (individual or study) | `test.responses` | `test.contact` | the test counter |
+| a superuser ID typed on a real study link | `test.responses` | `test.contact` | the test counter |
+| a pilot code | `pilot.<group>` | `pilot.contact` | the counter of `pilot.<group>` |
+| a main code | `main.<group>` | `main.contact` | the counter of `main.<group>` |
 
-**Before every test round, on the DataPipe dashboard:**
+A test session can therefore never reach a real experiment, nor use up a
+real slot.
 
-1. Set **Enable data collection** to ON. This is the single most common
-   reason an upload fails silently. The experiment reports the failure on
-   the completion screen, but only when `CONFIG.debug` is `true`.
-2. Leave **Enable base64 data collection** OFF (that is for binary uploads).
-3. Leave **Enable condition assignment** OFF (we do our own assignment).
-4. Leave **Enable session limit** OFF until recruitment starts. Then set it
-   to your target as a guard against runaway sessions.
-5. Under **Validation**, keep **Allow CSV** checked. The required field
-   `trial_type` is supplied automatically by jsPsych on every row, so it is
-   satisfied without any work on our side.
+**`validate.js`** refuses to start `index.html` with debug off while any
+real ID is still a placeholder (in debug mode it warns), and always when a
+real ID equals a test ID or two real IDs are equal.
+
+### Setting up the experiments on the DataPipe dashboard
+
+Create the six real experiments, each connected to its **Zenodo record**,
+and put their IDs in `config.js`. On each record, keep the files
+**restricted** (the contact records hold names and email addresses).
+
+| setting | 4 real responses experiments | 2 real contact experiments | test responses | test contact |
+|---|---|---|---|---|
+| **Enable data collection** | OFF until you recruit that phase; ON while recruiting | as the responses | ON | ON |
+| **Enable condition assignment** | **ON, 128 conditions**, set BEFORE any real link is opened | OFF | **ON, 128 conditions** | OFF |
+| **Stop after a set number of sessions** | your choice, as a guard | your choice | **OFF** | OFF |
+| Enable base64 data collection | OFF | OFF | OFF | OFF |
+| Validation: Allow CSV | ON | ON | ON | ON |
+| Validation: Required Fields | `trial_type` (jsPsych writes it on every row) | **`participant_id`** (not `trial_type`) | `trial_type` | `participant_id` |
+
+**Condition assignment.** Each responses experiment has ONE counter.
+Every request returns the current number, 0 to 127, and moves it on; after
+127 it starts again at 0. Nothing resets it, DataPipe does not record the
+numbers it gave, and it answers even when the experiment is not accepting
+data. Every request uses up a number: a session that stops after its
+request leaves a gap. The experiment turns number *c* into slot *c* + 1,
+and slot *n* uses row ((*n* − 1) mod 64) + 1 of the group's table, so 128
+conditions are two rounds of the 64 rows. Set the 128 conditions before
+anyone opens a real SONA link (§6a): a request to an experiment without
+condition assignment fails, and the participant sees the "try again"
+screen.
+
+**Before every test round:** the test experiments must have data
+collection ON and condition assignment ON (128); "Stop after a set number
+of sessions" must be OFF on the test responses experiment, or test
+sessions stop being able to start.
 
 ### A name collision worth knowing about
 
@@ -359,7 +391,8 @@ Codes are accepted case-insensitively.
   `links_private*.csv`), as a second safeguard. The folder is created readable only by you (700), and
   the table and manifest are 600.
 - **`link_id`:** readable, with no code in it, for example
-  `main_participant_017` or `test_control_003`.
+  `main_participant_017` or `test_control_003`; a SONA **study code**
+  (§6a) is `main_participant_study`, with its `slot` cell empty.
 - **Columns you fill in:** `pid`, `idate`, `tester` (the lab member a test
   code was given to), `sent_date` and `notes` start empty. The script never
   changes them. You may also add columns of your own; they are kept as they
@@ -382,6 +415,8 @@ python3 tools/make_link_codes.py \
 ```
 
 Other counts: add `--test N`, `--pilot N` and/or `--main N` (per group).
+Add `--study` for the six SONA study codes too (§6a; on an existing table,
+`--extend --study`).
 
 If the private table already exists, the script refuses to run. **Codes are
 never made again or changed.** To add codes, use `--extend` with the number
@@ -533,6 +568,14 @@ address as `--base-url` (§7).
   the sentence about the fixation cross (once, on the screen before part 1's
   practice, in both languages and both groups, and in the short test link),
   and that both practice introductions fit 1056 x 666 without scrolling.
+- `NODE_PATH=~/.cache/dpdr-test/node_modules node tools/test_sona_e2e.js`:
+  SONA (§6a): study codes, the slot from DataPipe's condition counter after
+  the ID screen, resuming with the same slot, the "try again" screen,
+  invalid SONA links, the uploads per phase and group, the return to SONA
+  only after a confirmed save (or after the download), and that test
+  codes, superuser IDs and dev.html never use a real slot. Nothing is
+  sent: DataPipe and SONA are intercepted (it fetches the DataPipe plugin
+  0.4.0 with `npm pack` once).
 
 #### Editing the table in Excel or Numbers
 
@@ -583,7 +626,7 @@ library is needed. With `C` the code's bytes:
 | lookup key `L` | `SHA-256(C)`, 32 bytes; its lower-case hex is the key in `codes` |
 | encryption key `KE` | `HMAC-SHA256(key = C, message = "dpdr-link-codes-v1 encryption key")` (ASCII), 32 bytes |
 | integrity key `KM` | `HMAC-SHA256(key = C, message = "dpdr-link-codes-v1 integrity key")` (ASCII), 32 bytes |
-| plaintext `P` | 128 bytes: the JSON `{"group":…,"link_id":…,"phase":…,"slot":…}`, with keys sorted, no spaces and ASCII only, padded at the end with spaces (0x20) to 128 bytes, so every entry has the same size |
+| plaintext `P` | 128 bytes: the JSON `{"group":…,"link_id":…,"phase":…,"slot":…}` for an individual code, or `{"group":…,"kind":"study","link_id":…,"phase":…}` (no slot) for a SONA study code, with keys sorted, no spaces and ASCII only, padded at the end with spaces (0x20) to 128 bytes, so every entry has the same size. Any other set of keys is rejected |
 | keystream `S` | `HMAC-SHA256(KE, 0x00000000) ‖ HMAC-SHA256(KE, 0x00000001) ‖ HMAC-SHA256(KE, 0x00000002) ‖ HMAC-SHA256(KE, 0x00000003)`: a 4-byte big-endian counter, 128 bytes in all |
 | ciphertext `X` | `P XOR S`, 128 bytes |
 | tag `T` | `HMAC-SHA256(KM, "dpdr-link-codes-v1" ‖ 0x00 ‖ L ‖ X)`, 32 bytes (`L` as its 32 raw bytes) |
@@ -722,9 +765,9 @@ No trial labels are shown.
 
 **Where the data go.** The responses and the separate contact file are
 uploaded like a real session, but only to the **test** DataPipe
-experiments (`test_experiment_id`, §3), never the real ones. File names
-start with **`dev_`** (`dev_participant_Z_21121989_v5c_180_….csv`,
-`dev_participant_contact_…`). Every row has `is_dev`, `is_test`,
+experiments (`datapipe.test`, §3), never the real ones. File names
+start with **`dev_`** (`dev_test_participant_Z_21121989_v5c_180_….csv`,
+`dev_test_participant_contact_…`). Every row has `is_dev`, `is_test`,
 `shortened`, `shortened_to = n`, `link_id` and `link_phase`.
 
 **Rules:**
@@ -758,6 +801,161 @@ This writes `links_private_test_ja_short41.csv` in the private folder; add
 - **Other variations:** use `--lang en` for English, and `--group
   participant` or `--group control` for one group
   (`links_private_test_participant_ja_short41.csv`).
+
+---
+
+## 6a. Recruiting through SONA
+
+Participants are recruited through **SONA**, for the pilot and the real
+study. SONA shows every participant of a study the **same link** and adds
+the participant's SONA survey code to it, so participants cannot receive
+individual codes. Each SONA study therefore gets one **study code**: it
+gives the phase and the group, and the **slot is assigned when the
+session starts**, by DataPipe's condition counter. (This follows SONA's
+jsPsych instructions, https://www.sona-systems.com/help/jspsych/, except
+that the return to SONA waits for the upload; see below.)
+
+There are **four SONA studies**: pilot/participants, pilot/controls,
+main/participants and main/controls. Their SONA survey codes are probably
+**different for the same person in different SONA studies**, so the SONA
+ID does not replace the participant ID: the ID screen stays exactly as it
+is, and participants type their participant ID (from the questionnaire),
+or their name and email address; all three is best.
+
+### The link
+
+```
+https://dpdrchain.github.io/dr_experiment/?code=<study code>&sona_id=%SURVEY_CODE%&lang=ja
+```
+
+Paste it into the SONA study's **Study URL** field as written, with
+`%SURVEY_CODE%` left as it is: SONA replaces it with each participant's
+survey code. The experiment reads `sona_id` from the address (as SONA's
+`jsPsych.data.urlVariables()['sona_id']`). It must be 1 to 12 letters or
+digits (SONA's codes are numbers of 4 to 7 digits); a study code with no
+`sona_id`, or anything else, shows the "Invalid link" screen.
+
+### What happens in a session
+
+1. Consent, full screen and the window check, the ID screen: as always.
+   Opening the link uses nothing up.
+2. **After the ID screen**, the experiment asks the responses experiment of
+   its phase and group (§3) for a condition number (never on page load).
+   While it waits, *"Please wait a moment."* is shown. Slot = number + 1
+   (1 to 128), and slot *n* uses row ((*n* − 1) mod 64) + 1 of the group's
+   table, as for every link.
+3. The slot is **stored at once with the session's progress**, so a reload
+   or a resumed session uses the same slot and never asks again.
+4. If the request fails (no network, DataPipe refuses, or no reply in 20
+   seconds): a screen asks the participant to **try again in a few
+   minutes**, with a button that asks again; from the second failure on it
+   adds the researcher's contact address. There is no way past it, and
+   never a random or default slot.
+5. The rest of the session, as always. The responses go to the responses
+   experiment of the phase and group, the contact file to the contact
+   experiment of the phase.
+6. **Back to SONA**, only **after DataPipe has confirmed** that the
+   responses were saved: the final screen says the participant will be
+   returned to SONA, does so after 5 seconds, and has a button to do it at
+   once. The address is the study's completion URL with the `sona_id`
+   added. If the upload fails, the existing download screen is shown, and
+   there is **no automatic return**: once the file has been downloaded, the
+   "Return to SONA" button appears below the email instruction.
+
+Every row records `sona_id`, `slot`, `slot_source = datapipe` and
+`datapipe_condition` (the raw number). Files are named
+`<phase>_<group>_<sona_id>_v5c_180_<Japan time>.csv` and
+`<phase>_<group>_contact_<sona_id>_<Japan time>.csv` (DATA_DICTIONARY §1,
+§15).
+
+**Resuming and the completion check** are keyed to the study code's
+`link_id` **plus the `sona_id`**, since everyone in a SONA study shares the
+code: the same SONA participant reopening the link in the same browser
+resumes, or, once finished, sees only the completion message.
+
+> **Nobody should go past the ID screen on a real SONA link before
+> recruiting.** Every condition request uses up a number on the real
+> counter, and nothing resets it. Opening the link and looking at the
+> consent screen is harmless; the request happens only after the ID screen.
+> To try the flow, use a test study link, or type a superuser ID (below).
+
+### Test sessions never touch the real counter
+
+- **Test study codes** (test/participant, test/control) work like the real
+  ones but ask the **test** responses experiment for the slot (one counter
+  for both groups) and upload to the test experiments. Use them in a SONA
+  test study. They return to SONA only if
+  `CONFIG.sona.completion_urls.test` is set; empty, they do not redirect.
+- **A superuser ID** (`Z_21121989`, `CHAIN_2026`) typed on a **real** study
+  link turns the session into a test: test counter, test experiments, no
+  real slot used, and the return goes only to the test completion URL if
+  set. Every row records `rerouted_to_test = True` (and `is_test = True`).
+- **dev.html** with a study code (`dev.html?code=<study code>&sona_id=1234`)
+  also uses the test counter, and never returns to SONA.
+- **Individual codes** keep working exactly as before (test codes, and a
+  fallback for anyone recruited outside SONA). A `sona_id` in their link is
+  ignored: not recorded, no return to SONA. **A fallback individual code
+  uses its fixed slot and does not move DataPipe's counter, so its slot can
+  repeat one the counter gave.**
+- **Pavlovia** has no DataPipe: a study code there shows the "Invalid link"
+  screen (the reason is in the debug box).
+
+### Setting it up
+
+1. **DataPipe** (§3): the six real experiments made and their IDs in
+   `config.js` (`datapipe.pilot`, `datapipe.main`); condition assignment
+   **ON with 128 conditions** on the four real responses experiments, set
+   **before any real link is opened**; OFF on the two contact experiments;
+   the Zenodo records restricted; data collection OFF on the real
+   experiments until you need them. The test responses experiment: condition
+   assignment ON (128) and **"Stop after a set number of sessions" OFF**.
+2. **The study codes**, once (they are added to your private table and the
+   public file; existing codes are untouched, and a study code is never
+   made again):
+
+   ```bash
+   python3 tools/make_link_codes.py --private-dir ~/dpdr_private/link_codes \
+       --public-out data/links/codes.json --extend --study
+   python3 tools/make_link_codes.py --private-dir ~/dpdr_private/link_codes \
+       --public-out data/links/codes.json --verify
+   ```
+
+   This adds six study codes (`test_participant_study`,
+   `test_control_study`, `pilot_participant_study`, `pilot_control_study`,
+   `main_participant_study`, `main_control_study`), each with an empty
+   slot cell. Commit `data/links/codes.json` (never the private folder).
+3. **The SONA links** (written to a private file, as all links):
+
+   ```bash
+   python3 tools/make_links.py --private-dir ~/dpdr_private/link_codes \
+       --base-url https://dpdrchain.github.io/dr_experiment/ \
+       --sona --lang ja --public-file data/links/codes.json
+   ```
+
+   This writes `links_private_sona_ja.csv`, one link per SONA study
+   (pilot and main, both groups), ready to paste into each study's **Study
+   URL** field. For a SONA test study, add `--phase test`
+   (`links_private_sona_test_ja.csv`). Add `--show` to print them.
+4. **The completion URLs.** In each SONA study, the Study Information page
+   shows two "Completion URLs": copy the **client-side** one, remove the
+   trailing `XXX` so it ends in `survey_code=`, and paste it into
+   `config.js`:
+
+   ```js
+   sona: {
+     completion_urls: {
+       pilot: { participant: '…survey_code=', control: '…survey_code=' },
+       main:  { participant: '…survey_code=', control: '…survey_code=' },
+       test:  '',      // a SONA test study's URL, or empty: no return
+     },
+     redirect_delay_ms: 5000,
+   },
+   ```
+
+5. Set `debug: false` before recruiting. `validate.js` then refuses to
+   start while any real DataPipe ID or completion URL is a placeholder, a
+   real ID equals a test ID or another real ID, or a URL does not start
+   with `https://` and end in `survey_code=`.
 
 ---
 
@@ -849,17 +1047,19 @@ repository** (`data/` folder). The GitHub repository is public. So:
   session, named
 
   ```
-  <project>_<group>_<participant_id>_v5c_180_<Japan-time stamp>_SESSION_<YYYY-MM-DD_HHhMM.SS.mmm>.csv
+  <project>_<phase>_<group>_<participant_id>_v5c_180_<Japan-time stamp>_SESSION_<YYYY-MM-DD_HHhMM.SS.mmm>.csv
   ```
 
   Pavlovia builds this name itself, and its plugin is left unchanged.
 
-  - **What Pavlovia adds:** its project name at the start (so the group
+  - **What Pavlovia adds:** its project name at the start (so the phase
     comes second, not first), and `_SESSION_` and the date and time at the
     end, in the participant's **local** time rather than Japan time, to the
     millisecond.
   - **What is ours:** the middle part, which is the same as the GitHub file
-    name without `.csv`: `<group>_<participant_id>_v5c_180_<Japan-time stamp>`.
+    name without `.csv`: `<phase>_<group>_<participant_id>_v5c_180_<Japan-time stamp>`.
+  - **No SONA:** study codes need DataPipe for the slot, so on Pavlovia a
+    study code shows the invalid-link screen. Use individual codes there.
   - **No contact file:** there is none on Pavlovia, because name and email
     are kept in the response file.
 
@@ -887,14 +1087,14 @@ as `__pilotToken`) are left alone. `dev.html` works there too:
 
 **dev.html on Pavlovia, including the short test links.** Everything works,
 except that Pavlovia has no separate test destination: it has no DataPipe,
-so `test_experiment_id` does not apply there.
+so the test experiments (`datapipe.test`) do not apply there.
 
 - **Where the files go:** dev.html sessions are saved by Pavlovia to the
   **same `data/` folder** as real sessions, with name and email kept in the
   response file. They are told apart by their rows (`is_dev`, `is_test`,
   `shortened`) and by their name: `dev_` is put at the start of the part
   we set, so Pavlovia's name reads
-  `<project>_dev_<group>_<participant_id>_v5c_180_<Japan-time stamp>_SESSION_<…>.csv`.
+  `<project>_dev_<phase>_<group>_<participant_id>_v5c_180_<Japan-time stamp>_SESSION_<…>.csv`.
   Pavlovia puts its project name in front, so `dev_` comes second.
 - **Credits and piloting:** in **Running** mode each dev session (each run
   of a short test link) uses a credit, like a real one. In **Piloting**
@@ -930,6 +1130,13 @@ invitation while any item fails. In addition, for deployment:
 
 - [ ] A test session per group with `Z_21121989` arrives on Zenodo through
       the (new, v5c) DataPipe experiment
+- [ ] SONA (§6a): the six real DataPipe IDs and the four completion URLs
+      in `config.js`; condition assignment ON (128) on the four real
+      responses experiments, OFF on the contact ones; the four SONA links
+      (`make_links.py --sona`) pasted into the Study URL fields; one SONA
+      test study run through with a test study link (or a superuser ID)
+      returns to SONA; nobody has gone past the ID screen on a real SONA
+      link
 - [ ] All images load (no grey boxes, no console 404s; `failed_images` is
       `[]` on both `preload` rows)
 - [ ] `data/links/codes.json` committed, and `make_link_codes.py --verify`

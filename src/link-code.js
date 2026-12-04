@@ -19,11 +19,17 @@
  *   T               HMAC-SHA256(KM, "dpdr-link-codes-v1" || 0x00 || L || X),
  *                   checked BEFORE anything is decrypted
  *   P = X XOR S     S = HMAC-SHA256(KE, counter 0..3, 4 bytes big-endian)
- *   P               {"group":..,"link_id":..,"phase":..,"slot":..}, keys
- *                   sorted, no spaces, padded with spaces to 128 bytes
+ *   P               an INDIVIDUAL code (one per link):
+ *                     {"group":..,"link_id":..,"phase":..,"slot":..}
+ *                   a STUDY code (one per SONA study, no slot: the slot
+ *                   comes from DataPipe when the session starts):
+ *                     {"group":..,"kind":"study","link_id":..,"phase":..}
+ *                   keys sorted, no spaces, padded with spaces to 128 bytes
  *
  * open() never throws. It resolves to one of:
- *   { status: 'ok', link: { link_id, phase, group, slot } }
+ *   { status: 'ok', link: { link_id, phase, group, slot, kind } }
+ *                                     kind 'individual' (slot 1, 2, ...) or
+ *                                     'study' (slot null)
  *   { status: 'invalid',   reason }   missing, unknown, malformed or
  *                                     tampered code: the "invalid link"
  *                                     screen
@@ -92,32 +98,46 @@ var LinkCode = (function () {
   // The canonical plaintext of an entry (as tools/make_link_codes.py
   // writes it), without the padding.
   function _canonical(d) {
+    if (d.kind === 'study') {
+      return '{"group":' + JSON.stringify(d.group) + ',"kind":"study","link_id":' +
+             JSON.stringify(d.link_id) + ',"phase":' + JSON.stringify(d.phase) + '}';
+    }
     return '{"group":' + JSON.stringify(d.group) + ',"link_id":' + JSON.stringify(d.link_id) +
            ',"phase":' + JSON.stringify(d.phase) + ',"slot":' + d.slot + '}';
   }
 
+  // <phase>_<group>_<slot, 3 digits>; a study code (slot null):
+  // <phase>_<group>_study.
   function linkId(phase, group, slot) {
+    if (slot === null || slot === undefined) return phase + '_' + group + '_study';
     var s = String(slot);
     while (s.length < 3) s = '0' + s;
     return phase + '_' + group + '_' + s;
   }
 
-  // The decrypted entry, checked: exactly these four keys, known phase
-  // and group, a whole slot of 1 or more, and a link_id that matches.
+  // The decrypted entry, checked: exactly the four keys of an individual
+  // code (a whole slot of 1 or more) or of a study code (kind "study", no
+  // slot), known phase and group, and a link_id that matches.
   function _wellFormed(text) {
     var d;
     try { d = JSON.parse(text); } catch (e) { return null; }
     if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
     var keys = Object.keys(d).sort().join(',');
-    if (keys !== 'group,link_id,phase,slot') return null;
+    if (keys === 'group,kind,link_id,phase' && d.kind === 'study') {
+      d.slot = null;
+    } else if (keys === 'group,link_id,phase,slot') {
+      if (typeof d.slot !== 'number' || Math.floor(d.slot) !== d.slot || d.slot < 1) return null;
+      d.kind = 'individual';
+    } else {
+      return null;
+    }
     if (PHASES.indexOf(d.phase) === -1 || GROUPS.indexOf(d.group) === -1) return null;
-    if (typeof d.slot !== 'number' || Math.floor(d.slot) !== d.slot || d.slot < 1) return null;
     if (d.link_id !== linkId(d.phase, d.group, d.slot)) return null;
     // Exactly the canonical form, padded with spaces to 128 bytes.
     var c = _canonical(d);
     if (text.length !== 128 || text.slice(0, c.length) !== c ||
         /[^ ]/.test(text.slice(c.length))) return null;
-    return { link_id: d.link_id, phase: d.phase, group: d.group, slot: d.slot };
+    return { link_id: d.link_id, phase: d.phase, group: d.group, slot: d.slot, kind: d.kind };
   }
 
   // -----------------------------------------------------------------------

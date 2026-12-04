@@ -14,6 +14,20 @@ with the columns link_id, phase, group, slot, pid, tester, link. A link is
   <base-url>?code=<code>             or, with --lang,
   <base-url>?code=<code>&lang=ja
 
+Individual codes only: the study codes (one per SONA study) are left out
+here and written with --sona.
+
+SONA LINKS (--sona): the study-code links to paste into SONA's Study URL
+field, one per SONA study (SETUP.md, "Recruiting through SONA"):
+
+  <base-url>?code=<study code>&sona_id=%SURVEY_CODE%&lang=ja
+
+%SURVEY_CODE% is left as it is: SONA replaces it with each participant's
+survey code. By default the four pilot and main studies; --phase test
+writes the two test study links (for a SONA test study), --phase pilot or
+main one phase, --group one group. Written to
+links_private_sona[_<phase>][_<group>][_<lang>].csv.
+
 SHORT TEST LINKS (--dev-short N): for test codes only, links to the short
 test session on dev.html (SETUP.md, "Short test links"):
 
@@ -31,7 +45,7 @@ Usage (Python 3.8+, standard library only):
 
   python3 tools/make_links.py --private-dir DIR --base-url URL
           [--lang ja|en] [--phase test|pilot|main] [--group participant|control]
-          [--public-file FILE] [--dev-short N] [--show]
+          [--public-file FILE] [--dev-short N | --sona] [--show]
 
 --public-file: before writing, check that every selected code opens its
 entry in that public file with the same link_id, phase, group and slot.
@@ -56,11 +70,11 @@ OUT_COLUMNS = ['link_id', 'phase', 'group', 'slot', 'pid', 'tester', 'link']
 LANGS = ('ja', 'en')
 
 
-def out_name(phase, group, lang, dev_short=None):
+def out_name(phase, group, lang, dev_short=None, sona=False):
     parts = [x for x in (phase, group, lang) if x]
     if dev_short:
         parts.append('short%d' % dev_short)
-    return 'links_private' + ''.join('_' + x for x in parts) + '.csv'
+    return 'links_private' + ('_sona' if sona else '') + ''.join('_' + x for x in parts) + '.csv'
 
 
 def _base(base):
@@ -75,6 +89,16 @@ def _base(base):
 
 def make_link(base, code, lang):
     return _base(base) + '?code=' + code + (('&lang=' + lang) if lang else '')
+
+
+SONA_PLACEHOLDER = '%SURVEY_CODE%'
+
+
+def make_sona_link(base, code, lang):
+    """A SONA study link: SONA replaces %SURVEY_CODE% with the participant's
+    survey code, which the experiment reads as sona_id."""
+    return (_base(base) + '?code=' + code + '&sona_id=' + SONA_PLACEHOLDER +
+            (('&lang=' + lang) if lang else ''))
 
 
 def make_dev_short_link(base, code, lang, n):
@@ -129,8 +153,13 @@ def main(argv=None):
     ap.add_argument('--dev-short', type=int, metavar='N',
                     help='short test links on dev.html (test codes only), N main trials '
                          'per block (1 to 200; 41 shows the first break)')
+    ap.add_argument('--sona', action='store_true',
+                    help='the SONA study links (study codes, with sona_id=%%SURVEY_CODE%%): '
+                         'pilot and main by default, --phase test for the test study links')
     ap.add_argument('--show', action='store_true', help='print the links')
     args = ap.parse_args(argv)
+    if args.sona and args.dev_short is not None:
+        ap.error('--sona and --dev-short cannot be combined')
     if args.dev_short is not None:
         if not 1 <= args.dev_short <= 200:
             ap.error('--dev-short N: N must be from 1 to 200 (main trials per block)')
@@ -153,13 +182,27 @@ def main(argv=None):
         if problems:
             raise mlc.Problem('The private table has problems; no links written:\n  ' +
                               '\n  '.join(problems) + '\nRun make_link_codes.py --verify.')
-        sel = [r for r in rows
-               if (not args.phase or r['phase'] == args.phase)
-               and (not args.group or r['group'] == args.group)]
+        if args.sona:
+            phases = [args.phase] if args.phase else ['pilot', 'main']
+            sel = [r for r in rows if mlc.is_study(r) and r['phase'] in phases
+                   and (not args.group or r['group'] == args.group)]
+            want = [(p, g) for p in phases for g in mlc.GROUPS if not args.group or g == args.group]
+            have = {(r['phase'], r['group']) for r in sel}
+            missing = [mlc.link_id(p, g, None) for p, g in want if (p, g) not in have]
+            if missing:
+                raise mlc.Problem('No study code for %s. Make the study codes first: '
+                                  'make_link_codes.py --extend --study.' % ', '.join(missing))
+            sel.sort(key=lambda r: (mlc.PHASES.index(r['phase']), mlc.GROUPS.index(r['group'])))
+        else:
+            sel = [r for r in rows if not mlc.is_study(r)
+                   and (not args.phase or r['phase'] == args.phase)
+                   and (not args.group or r['group'] == args.group)]
         if not sel:
             raise mlc.Problem('No rows match --phase %s --group %s.' % (args.phase or '(any)',
                                                                         args.group or '(any)'))
-        if args.dev_short is not None:
+        if args.sona:
+            links = [make_sona_link(args.base_url, r['code'], args.lang) for r in sel]
+        elif args.dev_short is not None:
             links = [make_dev_short_link(args.base_url, r['code'], args.lang, args.dev_short)
                      for r in sel]
         else:
@@ -174,14 +217,15 @@ def main(argv=None):
         w = csv.writer(buf, lineterminator='\r\n')
         w.writerow(OUT_COLUMNS)
         for r, link in zip(sel, links):
-            w.writerow([r['link_id'], r['phase'], r['group'], r['_slot'],
+            w.writerow([r['link_id'], r['phase'], r['group'],
+                        '' if r['_slot'] is None else r['_slot'],
                         r.get('pid', ''), r.get('tester', ''), link])
-        out = private_dir / out_name(args.phase, args.group, args.lang, args.dev_short)
+        out = private_dir / out_name(args.phase, args.group, args.lang, args.dev_short, args.sona)
         mlc.atomic_write(out, b'\xef\xbb\xbf' + buf.getvalue().encode('utf-8'), 0o600)
         counts = {}
         for r in sel:
             counts[(r['phase'], r['group'])] = counts.get((r['phase'], r['group']), 0) + 1
-        print('Wrote %d links to %s' % (len(sel), out))
+        print('Wrote %d %slinks to %s' % (len(sel), 'SONA study ' if args.sona else '', out))
         print('  ' + ', '.join('%s %s %d' % (p, g, n) for (p, g), n in sorted(
             counts.items(), key=lambda x: (mlc.PHASES.index(x[0][0]), mlc.GROUPS.index(x[0][1])))))
         if args.public_file:
