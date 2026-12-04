@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
 """Make the opaque link codes (dpdr-link-codes-v1).
 
-Each participant link will carry one random code instead of pid, group,
-slot and idate. A link is (phase, group, slot):
+Each participant link carries one random code instead of pid, group,
+slot and idate. There are two kinds of code:
 
-  phase  test | pilot | main
-  group  participant | control
-  slot   1, 2, 3, ... counted separately within each phase and group.
-         Slot n keeps its meaning: row ((n - 1) mod 64) + 1 of the group's
-         table in data/sets/v5c_180/assignment.json.
+  INDIVIDUAL codes, one per link: (phase, group, slot)
+    phase  test | pilot | main
+    group  participant | control
+    slot   1, 2, 3, ... counted separately within each phase and group.
+           Slot n keeps its meaning: row ((n - 1) mod 64) + 1 of the group's
+           table in data/sets/v5c_180/assignment.json.
+    link_id  <phase>_<group>_<slot, 3 digits>, e.g. pilot_control_007
+
+  STUDY codes, one per SONA study: (phase, group), NO slot. Everyone in a
+    SONA study opens the same link (with their SONA survey code added as
+    sona_id); the experiment asks DataPipe for the slot when the session
+    starts (SETUP.md, "Recruiting through SONA"). One per phase and group:
+    test (2, for rehearsing), pilot and main (the four SONA studies).
+    link_id  <phase>_<group>_study, e.g. main_participant_study
+    In the private table its slot cell is empty.
 
 This script writes three files (see SETUP.md, "Link codes"):
 
@@ -25,12 +35,13 @@ Usage (Python 3.8+, standard library only):
 
   first run    python3 tools/make_link_codes.py --private-dir DIR --public-out FILE
                [--test N] [--pilot N] [--main N]     (defaults 8, 16, 64 per group)
+               [--study]                             (and the six study codes)
   add codes    python3 tools/make_link_codes.py --private-dir DIR --public-out FILE
                --extend [--test N] [--pilot N] [--main N]   (N more per group)
+               [--study]       (the study codes not made yet; never again)
   check        python3 tools/make_link_codes.py --private-dir DIR --public-out FILE --verify
 
 Codes are printed only with --show (the codes made by that run).
-The experiment does not use the codes yet.
 """
 
 import argparse
@@ -81,11 +92,14 @@ ENTRY_TEXT = ('base64 of 160 bytes: 128 bytes of ciphertext, then a 32-byte '
 
 # Codes reserved for the published test vectors (tools/
 # link_codes_test_vectors.json): never generated for a real table.
+# A slot of None is a study code.
 TEST_VECTOR_LINKS = [
     ('  TESTVECTRA23 ', 'test', 'participant', 1),
     ('testvectrb45', 'main', 'control', 64),
     ('TESTVECTRC67', 'pilot', 'participant', 16),
     ('TestVectrD89', 'main', 'participant', 65),
+    ('TESTVECTRE23', 'main', 'participant', None),
+    ('testvectrf45', 'test', 'control', None),
 ]
 RESERVED_CODES = {c.strip().upper() for c, _, _, _ in TEST_VECTOR_LINKS}
 
@@ -133,14 +147,24 @@ def keystream(enc_key, n):
 
 
 def link_id(phase, group, slot):
+    """<phase>_<group>_<slot, 3 digits>; a study code (slot None):
+    <phase>_<group>_study."""
+    if slot is None:
+        return '%s_%s_study' % (phase, group)
     return '%s_%s_%03d' % (phase, group, slot)
 
 
 def plaintext(phase, group, slot):
-    """Canonical JSON of the entry, ASCII, padded with spaces to 128 bytes."""
-    body = json.dumps({'group': group, 'link_id': link_id(phase, group, slot),
-                       'phase': phase, 'slot': slot},
-                      sort_keys=True, separators=(',', ':'), ensure_ascii=True)
+    """Canonical JSON of the entry, ASCII, padded with spaces to 128 bytes.
+    Individual code: {"group","link_id","phase","slot"}; study code (slot
+    None): {"group","kind":"study","link_id","phase"} (no slot)."""
+    if slot is None:
+        d = {'group': group, 'kind': 'study', 'link_id': link_id(phase, group, None),
+             'phase': phase}
+    else:
+        d = {'group': group, 'link_id': link_id(phase, group, slot),
+             'phase': phase, 'slot': slot}
+    body = json.dumps(d, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
     raw = body.encode('ascii')
     if len(raw) > PLAIN_LEN:
         raise Problem('Entry too long for the format: %s' % body)
@@ -174,9 +198,16 @@ def decrypt_entry(code, entry):
         d = json.loads(pt.decode('ascii'))
     except ValueError:
         raise Problem('does not decrypt to JSON')
-    if (not isinstance(d, dict) or sorted(d) != ['group', 'link_id', 'phase', 'slot']
-            or d['phase'] not in PHASES or d['group'] not in GROUPS
-            or not isinstance(d['slot'], int) or isinstance(d['slot'], bool) or d['slot'] < 1
+    if not isinstance(d, dict):
+        raise Problem('decrypts to an entry that is not well formed')
+    if sorted(d) == ['group', 'kind', 'link_id', 'phase'] and d.get('kind') == 'study':
+        d['slot'] = None                   # a study code
+    elif sorted(d) == ['group', 'link_id', 'phase', 'slot']:
+        if not isinstance(d['slot'], int) or isinstance(d['slot'], bool) or d['slot'] < 1:
+            raise Problem('decrypts to an entry that is not well formed')
+    else:
+        raise Problem('decrypts to an entry that is not well formed')
+    if (d['phase'] not in PHASES or d['group'] not in GROUPS
             or d['link_id'] != link_id(d['phase'], d['group'], d['slot'])
             or pt != plaintext(d['phase'], d['group'], d['slot'])):
         raise Problem('decrypts to an entry that is not well formed')
@@ -294,13 +325,25 @@ def public_bytes(rows):
     return (json.dumps(doc, sort_keys=True, indent=1, ensure_ascii=True) + '\n').encode('ascii')
 
 
+def is_study(r):
+    """A study code: its slot cell is empty."""
+    return not (r.get('slot') or '').strip()
+
+
 def counts_of(rows):
+    """The slots of the individual codes, per (phase, group)."""
     out = {}
     for p in PHASES:
         for g in GROUPS:
-            slots = sorted(r['_slot'] for r in rows if r['phase'] == p and r['group'] == g)
+            slots = sorted(r['_slot'] for r in rows if r['phase'] == p and r['group'] == g
+                           and not is_study(r))
             out[(p, g)] = slots
     return out
+
+
+def study_rows(rows):
+    """The study codes, {(phase, group): row}."""
+    return {(r['phase'], r['group']): r for r in rows if is_study(r)}
 
 
 def manifest_text(rows, public_path, public_sha):
@@ -318,6 +361,11 @@ def manifest_text(rows, public_path, public_sha):
     for (p, g), slots in counts_of(rows).items():
         rng = ('%d-%d' % (slots[0], slots[-1])) if slots else '-'
         lines.append('%-6s %-12s %5d  %s' % (p, g, len(slots), rng))
+    st = study_rows(rows)
+    lines += ['', 'study codes (one per SONA study; the slot comes from DataPipe):']
+    for p in PHASES:
+        for g in GROUPS:
+            lines.append('%-6s %-12s %s' % (p, g, st[(p, g)]['link_id'] if (p, g) in st else '-'))
     return '\n'.join(lines) + '\n'
 
 
@@ -339,16 +387,18 @@ def check_table(rows, problems):
         where = 'private table, line %d' % r['_line']
         for c in SCRIPT_COLUMNS:
             r[c] = r[c].strip()
-        try:
-            r['_slot'] = parse_slot(r['slot'])
-        except ValueError:
-            problems.append('%s: slot %r is not a whole number of 1 or more' % (where, r['slot']))
-            r['_slot'] = None
+        study = is_study(r)
+        r['_slot'] = None
+        if not study:
+            try:
+                r['_slot'] = parse_slot(r['slot'])
+            except ValueError:
+                problems.append('%s: slot %r is not a whole number of 1 or more' % (where, r['slot']))
         if r['phase'] not in PHASES:
             problems.append('%s: phase %r is not one of %s' % (where, r['phase'], ', '.join(PHASES)))
         if r['group'] not in GROUPS:
             problems.append('%s: group %r is not one of %s' % (where, r['group'], ', '.join(GROUPS)))
-        if r['_slot'] and r['phase'] in PHASES and r['group'] in GROUPS:
+        if (study or r['_slot']) and r['phase'] in PHASES and r['group'] in GROUPS:
             want = link_id(r['phase'], r['group'], r['_slot'])
             if r['link_id'] != want:
                 problems.append('%s: link_id %r does not match phase, group and slot (%s)'
@@ -367,7 +417,7 @@ def check_table(rows, problems):
         seen_ids.setdefault(r['link_id'], r['_line'])
     if not problems:
         for (p, g), slots in counts_of(rows).items():
-            if slots != list(range(1, len(slots) + 1)):
+            if slots and slots != list(range(1, len(slots) + 1)):
                 missing = sorted(set(range(1, max(slots) + 1)) - set(slots))
                 problems.append('private table: %s %s slots are not 1 to %d without gaps (missing %s)'
                                 % (p, g, len(slots), ', '.join(map(str, missing)) or 'none'))
@@ -443,20 +493,28 @@ def inside(path, root):
     return p == r or p.startswith(r.rstrip(os.sep) + os.sep)
 
 
-def make_rows(existing, counts, created):
+def make_rows(existing, counts, created, study=False):
+    """New rows: counts[phase] more individual codes per group and, with
+    study=True, the study codes that do not exist yet (one per phase and
+    group; an existing study code is never made again)."""
     taken = {r['code'] for r in existing}
     start = {k: len(v) for k, v in counts_of(existing).items()} if existing else {}
+    have_study = study_rows(existing)
     new = []
+    blank = {'pid': '', 'idate': '', 'tester': '', 'sent_date': '', 'notes': ''}
     for p in PHASES:
         for g in GROUPS:
+            if study and (p, g) not in have_study:
+                code = new_code(taken)
+                taken.add(code)
+                new.append(dict(blank, link_id=link_id(p, g, None), phase=p, group=g,
+                                slot='', code=code, created_utc=created, _slot=None))
             first = start.get((p, g), 0) + 1
             for slot in range(first, first + counts[p]):
                 code = new_code(taken)
                 taken.add(code)
-                new.append({'link_id': link_id(p, g, slot), 'phase': p, 'group': g,
-                            'slot': str(slot), 'code': code, 'created_utc': created,
-                            'pid': '', 'idate': '', 'tester': '', 'sent_date': '', 'notes': '',
-                            '_slot': slot})
+                new.append(dict(blank, link_id=link_id(p, g, slot), phase=p, group=g,
+                                slot=str(slot), code=code, created_utc=created, _slot=slot))
     return new
 
 
@@ -477,7 +535,9 @@ def summary(rows):
     parts = []
     for p in PHASES:
         parts.append('%s %d+%d' % (p, len(c[(p, 'participant')]), len(c[(p, 'control')])))
-    return '%d codes (participant+control: %s)' % (len(rows), ', '.join(parts))
+    st = study_rows(rows)
+    return ('%d codes (participant+control: %s; study codes: %d)'
+            % (len(rows), ', '.join(parts), len(st)))
 
 
 def cmd_create(args, private_dir, public_out):
@@ -491,7 +551,7 @@ def cmd_create(args, private_dir, public_out):
         raise Problem('Nothing to make: every count is 0.')
     if not private_dir.exists():
         private_dir.mkdir(parents=True, mode=0o700)
-    rows = make_rows([], counts, now_utc())
+    rows = make_rows([], counts, now_utc(), study=args.study)
     sha = write_all(private_dir, public_out, list(COLUMNS), rows)
     print('Made ' + summary(rows) + '.')
     report_paths(private_dir, public_out, sha)
@@ -505,9 +565,9 @@ def cmd_extend(args, private_dir, public_out):
         raise Problem('%s does not exist: nothing to extend. Run once without '
                       '--extend to make the first codes.' % table)
     counts = {p: (getattr(args, p) or 0) for p in PHASES}
-    if not sum(counts.values()):
+    if not sum(counts.values()) and not args.study:
         raise Problem('Nothing to add: give --test N, --pilot N and/or --main N '
-                      '(N more codes per group).')
+                      '(N more codes per group), and/or --study (the study codes).')
     problems, tr = verify(private_dir, public_out)
     if problems:
         raise Problem('Not extending: the files do not agree as they are.\n  '
@@ -515,6 +575,9 @@ def cmd_extend(args, private_dir, public_out):
                       + '\nNothing was changed. Restore the files (for example from '
                       + str(private_dir / BACKUP_DIR) + ') and run --verify.')
     header, rows = tr
+    if args.study and not sum(counts.values()) and len(study_rows(rows)) == len(PHASES) * len(GROUPS):
+        raise Problem('Nothing to add: every study code exists already (they are '
+                      'never made again). Nothing was changed.')
     backup = private_dir / BACKUP_DIR
     backup.mkdir(mode=0o700, exist_ok=True)
     stamp = now_utc().replace(':', '').replace('-', '')
@@ -523,7 +586,7 @@ def cmd_extend(args, private_dir, public_out):
         shutil.copy2(str(private_dir / name), str(dst))
         os.chmod(str(dst), 0o600)
     shutil.copy2(str(public_out), str(backup / ('%s.%s' % (stamp, public_out.name))))
-    new = make_rows(rows, counts, now_utc())
+    new = make_rows(rows, counts, now_utc(), study=args.study)
     all_rows = rows + new                   # existing rows exactly as read
     sha = write_all(private_dir, public_out, header, all_rows)
     print('Added %d codes; now %s.' % (len(new), summary(all_rows)))
@@ -543,8 +606,9 @@ def cmd_verify(args, private_dir, public_out):
     rows = tr[1]
     print('PASS: ' + summary(rows) + '.')
     print('Every code has its entry in the public file, with the same link_id, '
-          'phase, group and slot; no duplicates, no extra entries; the public '
-          'file matches the table and the manifest (sha256 %s).' % sha256_file(public_out))
+          'phase, group and slot (none for a study code); no duplicates, no extra '
+          'entries; the public file matches the table and the manifest (sha256 %s).'
+          % sha256_file(public_out))
     if args.show:
         show(rows)
 
@@ -607,7 +671,8 @@ def test_vectors():
         'about': ('Test vectors for the link code entries (see SETUP.md, Link codes). '
                   'The codes here are reserved: the script never generates them, so '
                   'they are in no real table. "input" is what is typed; "code" is it '
-                  'with surrounding spaces removed and upper-cased. Keys and '
+                  'with surrounding spaces removed and upper-cased. A plaintext with '
+                  '"kind":"study" and no slot is a study code (one per SONA study). Keys and '
                   'ciphertext are lower-case hex; "plaintext" is the 128 decrypted '
                   'bytes (ASCII, padded with spaces). Every "must_fail" entry has '
                   'to fail the integrity check (or be rejected as malformed).'),
@@ -625,6 +690,9 @@ def main(argv=None):
     ap.add_argument('--test', type=int, help='test codes per group (first run: default 8)')
     ap.add_argument('--pilot', type=int, help='pilot codes per group (first run: default 16)')
     ap.add_argument('--main', type=int, help='main codes per group (first run: default 64)')
+    ap.add_argument('--study', action='store_true',
+                    help='also make the study codes (one per phase and group, for SONA) '
+                         'that do not exist yet')
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument('--extend', action='store_true', help='add codes to an existing table')
     mode.add_argument('--verify', action='store_true', help='check the files; write nothing')
@@ -646,8 +714,8 @@ def main(argv=None):
             v = getattr(args, p)
             if v is not None and not 0 <= v <= 9999:
                 ap.error('--%s must be between 0 and 9999' % p)
-        if args.verify and any(getattr(args, p) is not None for p in PHASES):
-            ap.error('--verify takes no counts')
+        if args.verify and (any(getattr(args, p) is not None for p in PHASES) or args.study):
+            ap.error('--verify takes no counts and no --study')
         private_dir = Path(args.private_dir).expanduser().resolve()
         public_out = Path(args.public_out).expanduser().resolve()
         root = repo_root()

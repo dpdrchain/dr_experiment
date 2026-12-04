@@ -30,14 +30,21 @@
  *
  * LINK PARAMETERS read here, so every module sees the same values.
  *
- * index.html (participants): ONLY these two.
+ * index.html (participants): ONLY these.
  *   ?code=<code>          REQUIRED. Opened against the public file: gives
  *                         link_id, link phase (test / pilot / main), group
- *                         and slot. Missing, unknown, malformed or tampered
- *                         -> linkStatus() 'invalid', main.js shows the
- *                         "invalid link" screen. The file not loaded, or no
- *                         crypto.subtle -> 'unchecked', the "link could not
- *                         be checked" screen.
+ *                         and, for an individual code, the slot. Missing,
+ *                         unknown, malformed or tampered -> linkStatus()
+ *                         'invalid', main.js shows the "invalid link"
+ *                         screen. The file not loaded, or no crypto.subtle
+ *                         -> 'unchecked', the "link could not be checked"
+ *                         screen.
+ *   ?sona_id=<code>       with a STUDY code only (SONA): the participant's
+ *                         SONA survey code, 1 to 12 letters or digits.
+ *                         Missing or anything else -> 'invalid'. Ignored
+ *                         (never read or recorded) with an individual code.
+ *                         The slot of a study-code session comes from
+ *                         DataPipe after the ID screen (main.js, setSlot).
  *   ?lang=en|ja           language (overrides CONFIG.language)
  *   pid, group, slot, idate and set are IGNORED on index.html (and never
  *   recorded): the group and slot come from the code only, and
@@ -152,6 +159,37 @@ var Loader = (function () {
   function linkId()    { return _link.status === 'ok' ? _link.link.link_id : null; }
   function linkPhase() { return _link.status === 'ok' ? _link.link.phase : null; }
   function linkStatus() { return { status: _link.status, reason: _link.reason }; }
+
+  // A study code (one per SONA study): phase and group, no slot.
+  function isStudy() { return _link.status === 'ok' && _link.link.kind === 'study'; }
+
+  // The SONA survey code (?sona_id=), with a study code only: 1 to 12
+  // letters or digits, or null. Read the same way as SONA's
+  // jsPsych.data.urlVariables()['sona_id'] (the value after sona_id=).
+  var SONA_ID_RE = /^[A-Za-z0-9]{1,12}$/;
+  function _sonaRaw() { return _param('sona_id'); }
+  function sonaId() {
+    if (!isStudy()) return null;
+    var v = _sonaRaw();
+    return (v !== null && SONA_ID_RE.test(v)) ? v : null;
+  }
+  // Why a study code's sona_id is not usable ('' when it is).
+  function sonaProblem() {
+    if (!isStudy()) return '';
+    var v = _sonaRaw();
+    if (v === null || v === '') return 'no sona_id in the link (a study code needs one)';
+    if (!SONA_ID_RE.test(v)) return 'sona_id is not 1 to 12 letters or digits';
+    return '';
+  }
+
+  // What marks this link as done, and keys its stored progress: the
+  // link_id; for a study code (everyone in a SONA study shares it) the
+  // link_id plus the sona_id.
+  function completionKey() {
+    var id = linkId();
+    if (!id) return null;
+    return isStudy() ? id + '|sona:' + (sonaId() || '') : id;
+  }
   function codesFile() { return _codesFile; }
 
   // Pick the active group's version of a group-dependent string. Plain
@@ -181,7 +219,29 @@ var Loader = (function () {
   // are all null, and main.js refuses to start ("incomplete link").
   // Leading zeros are allowed ('007' is slot 7).
   // -----------------------------------------------------------------------
+  // A study-code session's slot, set once DataPipe has answered (main.js),
+  // or restored from the stored progress: { slot, source, condition }.
+  var _assigned = null;
+  function setSlot(n, source, condition) {
+    _assigned = { slot: n, source: source, condition: (condition === undefined) ? null : condition };
+  }
+  function slotState() { return _assigned; }
+  function restoreSlot(st) {
+    if (st && typeof st.slot === 'number' && st.slot >= 1) _assigned = st;
+  }
+  // Where the slot came from: 'code' (an individual code), 'datapipe' (a
+  // study code: DataPipe's condition counter), 'url' (dev.html ?slot=).
+  function slotSource() {
+    if (isStudy()) return _assigned ? _assigned.source : null;
+    if (_link.status === 'ok') return 'code';
+    return slot() ? 'url' : null;
+  }
+  function datapipeCondition() {
+    return (isStudy() && _assigned) ? _assigned.condition : null;
+  }
+
   function slot() {
+    if (isStudy()) return _assigned ? _assigned.slot : null;
     if (_link.status === 'ok') return _link.link.slot;
     if (!window.DEV_MODE || _codeGiven()) return null;     // index.html: the code only
     var raw = _linkParam('slot');
@@ -556,6 +616,15 @@ var Loader = (function () {
     linkId:              linkId,
     linkPhase:           linkPhase,
     linkStatus:          linkStatus,
+    isStudy:             isStudy,
+    sonaId:              sonaId,
+    sonaProblem:         sonaProblem,
+    completionKey:       completionKey,
+    setSlot:             setSlot,
+    slotState:           slotState,
+    restoreSlot:         restoreSlot,
+    slotSource:          slotSource,
+    datapipeCondition:   datapipeCondition,
     codesFile:           codesFile,
   };
 })();

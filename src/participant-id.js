@@ -43,8 +43,9 @@
  *   - they are REMOVED from the jsPsych data as soon as the screen ends, so
  *     they never appear in the response CSV uploaded to Zenodo;
  *   - they are uploaded straight away as a separate one-row CSV to a
- *     SEPARATE DataPipe experiment (CONFIG.contact_datapipe), so the file
- *     that identifies people can be restricted or deleted on its own;
+ *     SEPARATE DataPipe experiment (the contact experiment of the
+ *     session's phase, CONFIG.datapipe), so the file that identifies
+ *     people can be restricted or deleted on its own;
  *   - the response data records only whether each was given, and whether
  *     the separate upload succeeded (contact_saved).
  *   Uploading at the start means contact details survive even if the
@@ -246,17 +247,16 @@ var ParticipantID = (function () {
     // the session start in Japan time — the same stamp as the response
     // file's name — so the two files of one session match.
     var stamp = new Date().toISOString();
-    var header = ['participant_id', 'name', 'email', 'is_test', 'is_dev',
+    var header = ['participant_id', 'sona_id', 'name', 'email', 'is_test', 'is_dev',
                   'stimulus_set', 'language', 'session_start_time', 'saved_at'];
-    var row = [_id, name, email, isTest(), !!window.DEV_MODE,
+    var row = [_id, Loader.sonaId() || '', name, email, isTest(), !!window.DEV_MODE,
                Loader.stimulusSet(), Loader.language(),
                Record.sessionStartISO(), stamp];
     var csv = header.join(',') + '\n' + row.map(_csvField).join(',') + '\n';
 
-    // <group>_contact_<participant_id>_<session start, Japan time>.csv,
-    // with dev_ in front on dev.html.
-    var filename = Record.devPrefix() + (Loader.group() || 'nogroup') + '_contact_' + _id + '_' +
-                   Record.sessionStamp() + '.csv';
+    // <phase>_<group>_contact_<sona_id or participant_id>_<session start,
+    // Japan time>.csv, with dev_ in front on dev.html (Record).
+    var filename = Record.contactFilename(_id);
 
     jsPsychPipe.saveData(Platform.contactDatapipeId(), filename, csv)
       .then(function (result) {

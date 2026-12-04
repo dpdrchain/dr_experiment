@@ -86,29 +86,97 @@ var CONFIG = {
   libraries: 'bundled',
 
   // -----------------------------------------------------------------------
-  // DataPipe target. DataPipe stores each uploaded file on Zenodo.
+  // DataPipe experiments. DataPipe stores each uploaded file on Zenodo.
+  // SETUP.md, "Recruiting through SONA", says how to set each one up.
   //
-  // >>> TEST EXPERIMENT — REPLACE BEFORE DATA COLLECTION. <<<
-  // This experiment_id (and contact_datapipe.experiment_id below) are the
-  // TEST experiments, kept so the v5c code can be tested end to end. Their
-  // data mix with older test sessions. Before collecting real data, create
-  // new DataPipe experiments for v5c and put their IDs here — see the
-  // "Before data collection" checklist in README.md.
+  // Every session saves its responses and its contact file (name, email)
+  // to the experiments of its phase, and the responses also by group:
   //
-  // IMPORTANT: on the DataPipe dashboard, "Enable data collection?" must be
-  // switched ON or every upload is rejected. The experiment will report the
-  // rejection on screen, but it is easy to forget.
+  //   test   EVERY dev.html session; sessions started with a test code
+  //          (individual or study); a superuser ID typed on a real study
+  //          link. One responses and one contact experiment for both
+  //          groups.
+  //   pilot  sessions started with a pilot code (the SONA pilot studies,
+  //          or an individual pilot code)
+  //   main   sessions started with a main code (the real SONA studies, or
+  //          an individual main code)
   //
-  // test_experiment_id: where EVERY dev.html upload goes (the short test
-  // link, preset=short, and the menu's "Upload test"), never experiment_id.
-  // index.html always uses experiment_id. Keep it on the TEST experiment
-  // when you put the real one in experiment_id; validate.js warns while the
-  // two are the same.
+  // Study-code sessions (SONA) also take their slot from the condition
+  // counter of their RESPONSES experiment (condition assignment on, with
+  // `conditions` conditions): pilot and main from the experiment of their
+  // phase and group, test sessions from the test responses experiment.
+  // Never from a contact experiment.
+  //
+  // >>> The six real IDs are placeholders: put the real DataPipe IDs in
+  // before recruiting. validate.js refuses a placeholder when debug is off,
+  // and any real ID that equals a test ID or another real ID. <<<
+  //
+  // On the DataPipe dashboard, "Enable data collection?" must be ON for an
+  // experiment to accept uploads (the experiment reports a rejection on
+  // screen). The contact experiments: under Validation, Required Fields
+  // `participant_id` (NOT `trial_type`: the contact file has no such
+  // column, so that requirement would reject every upload).
   // -----------------------------------------------------------------------
   datapipe: {
-    experiment_id:      'VoYGtg5yKGr2',  // TEST experiment — replace before data collection
-    test_experiment_id: 'VoYGtg5yKGr2',  // dev.html uploads: keep the TEST experiment
+    test: {
+      responses: 'VoYGtg5yKGr2',   // TEST experiment (condition assignment on, 128)
+      contact:   'T8mzFmXrMcjw',   // TEST experiment
+    },
+    pilot: {
+      participant: '[PILOT PARTICIPANT RESPONSES ID]',
+      control:     '[PILOT CONTROL RESPONSES ID]',
+      contact:     '[PILOT CONTACT ID]',
+    },
+    main: {
+      participant: '[MAIN PARTICIPANT RESPONSES ID]',
+      control:     '[MAIN CONTROL RESPONSES ID]',
+      contact:     '[MAIN CONTACT ID]',
+    },
+    // The number of conditions set on every responses experiment's
+    // condition assignment: slot = condition + 1 (1 to 128), and slot n
+    // uses row ((n - 1) mod 64) + 1 of the group's assignment table.
+    conditions: 128,
+    // Milliseconds to wait for DataPipe's reply to a condition request
+    // before showing the "try again" screen.
+    condition_timeout_ms: 20000,
     zenodo_record: '[Zenodo record — to complete]',   // for reference only
+  },
+
+  // -----------------------------------------------------------------------
+  // SONA. Participants are recruited through SONA: every participant of a
+  // SONA study opens the same study link, with their SONA survey code
+  // added as ?sona_id= (SETUP.md, "Recruiting through SONA").
+  //
+  // completion_urls: SONA's CLIENT-SIDE completion URL of each SONA study
+  // (Study Information page, "Completion URLs"), with the trailing XXX
+  // removed, so it ends in "survey_code=". After DataPipe has confirmed
+  // that the responses were saved, the participant is sent to this URL
+  // with their sona_id added. index.html only; never from dev.html.
+  //
+  //   test: the completion URL of a SONA TEST study, for the test study
+  //         codes (and a superuser ID on a real study link). Empty: those
+  //         sessions do not redirect.
+  //
+  // >>> The four real URLs are placeholders: validate.js refuses a
+  // placeholder when debug is off, and any URL that is not https:// or
+  // does not end in "survey_code=". <<<
+  //
+  // redirect_delay_ms: after a confirmed save, the end screen sends the
+  // participant back to SONA after this long (a button does it at once).
+  // -----------------------------------------------------------------------
+  sona: {
+    completion_urls: {
+      pilot: {
+        participant: '[PILOT PARTICIPANT COMPLETION URL]',
+        control:     '[PILOT CONTROL COMPLETION URL]',
+      },
+      main: {
+        participant: '[MAIN PARTICIPANT COMPLETION URL]',
+        control:     '[MAIN CONTROL COMPLETION URL]',
+      },
+      test: '',
+    },
+    redirect_delay_ms: 5000,
   },
 
   // -----------------------------------------------------------------------
@@ -141,8 +209,8 @@ var CONFIG = {
   // With contact_storage 'datapipe' (GitHub Pages), name and email are
   // NEVER written to the response data. They are uploaded as a separate
   // small file (ID + name + email) to a separate DataPipe experiment and
-  // Zenodo record — see `contact_datapipe` below — so the response data on
-  // Zenodo stays pseudonymised, and the file that identifies people can be
+  // Zenodo record (the `contact` entries of `datapipe`, above), so the
+  // response data on Zenodo stays pseudonymised, and the file that identifies people can be
   // restricted or deleted on its own. The response data only records
   // whether each was given (true/false).
   // With contact_storage 'results_file' (Pavlovia) they are kept in the
@@ -199,8 +267,8 @@ var CONFIG = {
     //
     //   'auto'         — 'results_file' on Pavlovia, 'datapipe' elsewhere.
     //   'datapipe'     — a separate one-row file, uploaded straight away to
-    //                    contact_datapipe (below). Never in the response
-    //                    file. The response data records contact_saved.
+    //                    the contact experiment of the session's phase
+    //                    (datapipe, above). Never in the response file. The response data records contact_saved.
     //   'results_file' — kept IN the response file, as the columns
     //                    contact_name and contact_email on the
     //                    participant_id row, and saved with it at the end.
@@ -216,26 +284,10 @@ var CONFIG = {
     contact_storage:   'auto',
   },
 
-  // -----------------------------------------------------------------------
-  // Separate DataPipe target for name and email. Kept apart from the
-  // response data on purpose — see the note above.
-  //
-  // On the DataPipe dashboard for THIS experiment:
-  //   - switch "Enable data collection" ON
-  //   - under Validation, set Required Fields to `participant_id`
-  //     (NOT `trial_type`: this file is not written by jsPsych and has no
-  //     trial_type column, so that requirement would reject every upload)
-  //
-  // >>> TEST EXPERIMENT — REPLACE BEFORE DATA COLLECTION (see datapipe,
-  // above, and README.md). <<<
-  // -----------------------------------------------------------------------
-  // test_experiment_id: where dev.html sends the contact file, as for the
-  // responses above.
-  contact_datapipe: {
-    experiment_id:      'T8mzFmXrMcjw',  // TEST experiment — replace before data collection
-    test_experiment_id: 'T8mzFmXrMcjw',  // dev.html uploads: keep the TEST experiment
-    zenodo_record: '[Zenodo record — to complete]',   // for reference only
-  },
+  // (The separate DataPipe experiments for name and email are the
+  // `contact` entries of `datapipe`, above.)
+
+
 
   // -----------------------------------------------------------------------
   // Researcher contact, shown only on the error screen if the upload fails

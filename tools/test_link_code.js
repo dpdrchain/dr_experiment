@@ -30,9 +30,10 @@ const lookup = (input) => crypto.createHash('sha256').update(LinkCode.normalise(
       check(`${v.code}: opens from ${JSON.stringify(input)}`,
             r.status === 'ok' && JSON.stringify(r.link) === JSON.stringify({
               link_id: v.decrypted.link_id, phase: v.decrypted.phase,
-              group: v.decrypted.group, slot: v.decrypted.slot }), r);
-      check(`${v.code}: nothing but the four fields returned`,
-            r.status === 'ok' && Object.keys(r.link).sort().join() === 'group,link_id,phase,slot', r);
+              group: v.decrypted.group, slot: v.decrypted.slot,
+              kind: v.decrypted.kind || 'individual' }), r);
+      check(`${v.code}: nothing but the five fields returned (kind ${v.decrypted.kind || 'individual'})`,
+            r.status === 'ok' && Object.keys(r.link).sort().join() === 'group,kind,link_id,phase,slot', r);
     }
   }
   for (const m of tv.must_fail) {

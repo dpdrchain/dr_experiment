@@ -13,7 +13,9 @@
  * THE SESSION KEY
  * ---------------
  * mode (index / dev) | experiment name | experiment version | package |
- * group | slot | the link: on index.html the link_id from the link's code;
+ * group | slot ('study' for a study code) | the link: on index.html the
+ * link_id from the link's code, plus the sona_id for a study code (SONA:
+ * everyone in a study shares its code);
  * on dev.html the link_id when a ?code= is given, else the participant ID
  * from ?pid= (empty when the ID is typed). A link opened with other values
  * starts normally; the typed ID is restored from the stored progress.
@@ -47,7 +49,8 @@
  *
  * COMPLETION RECORDS, written when the final screen appears (saved, or the
  * failure screen):
- *   dpdr.completed|<experiment name>|link|<link_id>   the link
+ *   dpdr.completed|<experiment name>|link|<link_id>   the link (a study
+ *            code: <link_id>|sona:<sona_id>, Loader.completionKey())
  *   dpdr.completed|<experiment name>|id|<participant ID>   the typed ID
  * index.html then shows only the completion message (main.js,
  * participant-id.js):
@@ -164,10 +167,13 @@ var Progress = (function () {
   // The session key.
   // -----------------------------------------------------------------------
   function sessionKey(pidFromLink) {
-    var link = Loader.linkId();
+    var link = Loader.completionKey();
+    // A study code (SONA) has no slot until DataPipe gives one: its key is
+    // the link_id plus the sona_id (Loader.completionKey), and the slot is
+    // stored with the progress.
     return [window.DEV_MODE ? 'dev' : 'index',
             CONFIG.experiment.name, CONFIG.experiment.version,
-            Loader.stimulusSet(), Loader.group(), Loader.slot(),
+            Loader.stimulusSet(), Loader.group(), Loader.isStudy() ? 'study' : Loader.slot(),
             link ? 'link:' + link : (pidFromLink || '')].join('|');
   }
 
@@ -369,6 +375,16 @@ var Progress = (function () {
     _set(_k('cp'), cp);
   }
 
+  // A restart point taken NOW at node idx (a node not started yet), with
+  // the modules' current state: a study-code session stores its slot the
+  // moment DataPipe has given it (main.js), so a reload reuses it. The
+  // point is taken again when that node starts.
+  function checkpointAt(idx) {
+    if (!_active() || !_meta[idx]) return;
+    _checkpoint(idx, _meta[idx].kind);
+    _refreshIdx = idx;
+  }
+
   function onTrialStart(trial) {
     if (!_active()) return;
     var idx = trial && trial._pidx;
@@ -552,6 +568,7 @@ var Progress = (function () {
     storedConfig:       storedConfig,
     confirmResume:      confirmResume,
     onTrialStart:       onTrialStart,
+    checkpointAt:       checkpointAt,
     onDataUpdate:       onDataUpdate,
     restHeartbeat:      restHeartbeat,
     takeRestElapsed:    takeRestElapsed,
