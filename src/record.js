@@ -108,13 +108,10 @@ var Record = (function () {
       interview_date:       Loader.interviewDate(),
 
       // SONA (study codes only; null otherwise): the participant's SONA
-      // survey code from the link.
+      // survey code from the link (also the participant ID there).
       sona_id:              Loader.sonaId(),
-      // Whose DataPipe experiments the session uses (test / pilot / main),
-      // and whether a superuser ID on a real study link sent it to the
-      // test ones (both updated once the ID is accepted).
+      // Whose DataPipe experiments the session uses (test / pilot / main).
       datapipe_route:       Platform.route(),
-      rerouted_to_test:     false,
 
       // The package.
       stimulus_set:         Loader.stimulusSet(),
@@ -184,8 +181,6 @@ var Record = (function () {
     jsPsych.data.addProperties({
       participant_id:   participantId,
       is_test:          !!isTest,
-      datapipe_route:   Platform.route(),
-      rerouted_to_test: Platform.rerouted(),
     });
   }
 

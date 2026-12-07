@@ -45,9 +45,9 @@
  *   4. invalid links: a study code with no sona_id, an empty one, one with
  *      a dash, 13 characters, or the unreplaced %SURVEY_CODE%: the invalid
  *      link screen, no request.
- *   5. a superuser ID on a real (main) study link: the TEST counter and
- *      test experiments, rerouted_to_test on every row, the return to the
- *      test completion URL (set for this check).
+ *   5. a real (main) study link: the ID field cannot be changed, so a
+ *      superuser ID cannot be typed; the real counter and experiments; no
+ *      rerouted_to_test column.
  *   6. a test study code (test completion URL empty): the TEST counter and
  *      experiments, no return to SONA.
  *   7. dev.html with a study code: the TEST counter; no return to SONA.
@@ -57,9 +57,22 @@
  *   9. an individual pilot code with a sona_id: ignored; pilot experiments;
  *      file name pilot_participant_<participant ID>_...
  *  10. Pavlovia: a study code shows the invalid link screen.
+ *  11. The short SONA test (sona.short_test_link_id, test_participant_study):
+ *      refused on index.html and on dev.html without preset=short; on
+ *      dev.html with preset=short&n=3 a whole short session: the ID locked
+ *      to the sona_id, the TEST counter, the test experiments only (is_dev,
+ *      is_test), and the return to the TEST completion URL when it is set,
+ *      none when it is empty.
+ *  12. The other test study code (test_control_study) on dev.html with
+ *      preset=short: as before, a short session with no return to SONA.
+ *
+ * In 1 and 2 also: the ID screen of a SONA session (the ID filled in with
+ * the sona_id and read-only, name and email both required), and the final
+ * screen (the text, the button, and the progress-page line opening SONA's
+ * progress page in a new tab).
  *
  * Needs Node 18+, Playwright with its Chromium (as for
- * tools/test_trial_label.js), python3 and npm (or PIPE_PLUGIN). About eight
+ * tools/test_trial_label.js), python3 and npm (or PIPE_PLUGIN). About twenty
  * minutes. Exit status 0 = all checks passed.
  * ========================================================================== */
 'use strict';
@@ -107,6 +120,7 @@ const IDS = {
   main:  { participant: 'MainPartDDDD', control: 'MainCtrlEEEE', contact: 'MainContFFFF' },
 };
 const SONA = 'https://sona.example.test/webstudy_credit.aspx?experiment_id=';
+const PROGRESS = 'https://bs-hokudai.sona-systems.com/progress.aspx';
 const URLS = {
   pilot: { participant: SONA + '11&credit_token=pp&survey_code=', control: SONA + '12&credit_token=pc&survey_code=' },
   main:  { participant: SONA + '21&credit_token=mp&survey_code=', control: SONA + '22&credit_token=mc&survey_code=' },
@@ -207,7 +221,7 @@ async function autopilot(page, opts = {}) {
         case 'fullscreen': await page.click('#jspsych-fullscreen-btn'); break;
         case 'resume': await page.click('.jspsych-btn'); break;
         case 'participant_id':
-          await page.fill('#pid-input', opts.id || SUPER);
+          if (!(await page.$eval('#pid-input', (e) => e.readOnly))) await page.fill('#pid-input', opts.id || SUPER);
           await page.fill('#contact-name', 'Test Person');
           await page.fill('#contact-email', 'test.person@example.com');
           await page.click('#jspsych-survey-html-form-next'); break;
@@ -253,6 +267,76 @@ async function autopilot(page, opts = {}) {
     } catch (e) { await sleep(60); }
   }
   throw new Error('timed out at ' + last);
+}
+
+// The ID screen of a SONA session: the ID filled in with the sona_id and
+// read-only (greyed), name and email both required (Continue does nothing
+// while either is empty, with the "please enter" message), labels without
+// "(optional)", no "ID, or name and email" text.
+const NEED = { en: 'Please enter your name and email address.', ja: 'お名前とメールアドレスを入力してください。' };
+async function sonaIdScreen(page, sonaId, lang, tag) {
+  await page.waitForSelector('#pid-input');
+  const f = await page.evaluate(() => {
+    const i = document.getElementById('pid-input');
+    const card = document.querySelector('.contact-card').innerText;
+    return { value: i.value, readOnly: i.readOnly, bg: getComputedStyle(i).backgroundColor,
+             labels: [...document.querySelectorAll('.contact-fields label')].map((l) => l.childNodes[0].textContent.trim()),
+             hint: !!document.querySelector('.contact-fields .field-hint'),
+             nameReq: document.getElementById('contact-name').required,
+             emailReq: document.getElementById('contact-email').required, card };
+  });
+  check(`${tag}: the ID field holds the sona_id (${sonaId}), read-only and greyed, no R_ hint`,
+        f.value === sonaId && f.readOnly && f.bg === 'rgb(238, 238, 238)' && !f.hint, JSON.stringify(f));
+  await page.focus('#pid-input');
+  await page.keyboard.type('Z_21121989');
+  check(`${tag}: typing into the ID field changes nothing (no superuser ID can be typed)`,
+        (await page.$eval('#pid-input', (e) => e.value)) === sonaId);
+  const wantLabels = lang === 'en' ? ['Participant ID (SONA ID)', 'Name', 'Email address']
+                                   : ['参加者ID（SONAのID）', 'お名前', 'メールアドレス'];
+  const wantBody = lang === 'en' ? /Your SONA ID has been filled in automatically\./ : /SONAのIDは自動的に入力されています。/;
+  check(`${tag}: the SONA wording and labels (no "ID, or name and email", no "(optional)")`,
+        JSON.stringify(f.labels) === JSON.stringify(wantLabels) && wantBody.test(f.card) &&
+        !/instead|代わりに|任意|optional/i.test(f.card), JSON.stringify(f));
+  // Name and email both required.
+  const tryGo = async () => { await page.click('#jspsych-survey-html-form-next'); await sleep(300);
+    return page.evaluate(() => !!document.getElementById('pid-input')); };
+  const msg = (id) => page.$eval(id, (e) => e.validationMessage);
+  let stays = await tryGo();
+  const m1 = await msg('#contact-name');
+  await page.fill('#contact-name', 'Test Person');
+  const stays2 = await tryGo();
+  const m2 = await msg('#contact-email');
+  await page.fill('#contact-name', '');
+  await page.fill('#contact-email', 'test.person@example.com');
+  const stays3 = await tryGo();
+  check(`${tag}: Continue does nothing without the name or without the email ("${m1}")`,
+        stays && stays2 && stays3 && m1 === NEED[lang] && m2 === NEED[lang], JSON.stringify([stays, stays2, stays3, m1, m2]));
+}
+
+// The final screen of a SONA session after a confirmed save.
+async function sonaEndScreen(page, lang, tag) {
+  const e = await page.evaluate(() => {
+    const a = document.getElementById('end-sona-progress');
+    // The participant's text: the card without the debug box (debug mode).
+    const card = document.querySelector('.end-card').cloneNode(true);
+    card.querySelectorAll('.debug-box, .debug, [class*="debug"]').forEach((d) => d.remove());
+    return { text: card.innerText.split(/Debug\s+[\u2014-]/)[0], button: !!document.getElementById('end-sona'),
+             href: a && a.getAttribute('href'), target: a && a.target, rel: a && a.rel,
+             afterButton: !!a && !!document.getElementById('end-sona') &&
+               (document.getElementById('end-sona').compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 };
+  });
+  const want = lang === 'en'
+    ? ['Thank you very much for taking part in this study.',
+       'Your responses have been saved. Please do not close this page: in a few seconds you will be returned to SONA, where your participation will be recorded. If this does not happen, please click the button below.',
+       'After returning to SONA, you can check your participation record on your SONA progress page.']
+    : ['本研究にご参加いただき、誠にありがとうございました。',
+       '回答が保存されました。このページを閉じないでください。数秒後にSONAに戻り、そこで参加が記録されます。自動的に移動しない場合は、下のボタンをクリックしてください。',
+       'SONAに戻った後は、SONAの進捗ページで参加の記録をご確認いただけます。'];
+  check(`${tag}: the final screen: the thanks, the new SONA text, the button, the progress-page line below it`,
+        want.every((w) => e.text.includes(w)) && e.button && e.afterButton &&
+        !/close this page\.|閉じていただいて構いません|reward|謝礼|ポイント|credit/i.test(e.text), JSON.stringify(e));
+  check(`${tag}: the progress-page link opens ${PROGRESS} in a new tab`,
+        e.href === PROGRESS && e.target === '_blank' && /noopener/.test(e.rel), JSON.stringify(e));
 }
 
 async function rows(page) {
@@ -333,11 +417,15 @@ async function rows(page) {
       await autopilot(page, {
         id: 'R_abcDEF123ghi456',
         on: async (pg, s, isNew) => {
-          if (isNew && s.block === 'participant_id') beforeId = pipe.conditionLog.length;
+          if (isNew && s.block === 'participant_id') {
+            beforeId = pipe.conditionLog.length;
+            await sonaIdScreen(pg, '1234567', 'en', 'ID screen, EN');
+          }
           return null;
         },
       });
       const endAt = Date.now();
+      await sonaEndScreen(page, 'en', 'end, EN');
       const r = await rows(page);
       check('no condition request before consent and the ID screen were done', beforeId === 0, beforeId);
       check('one condition request, to the main participant responses experiment',
@@ -351,9 +439,11 @@ async function rows(page) {
       check('slot = condition + 1 = 71 (row 7) on every row, slot_source datapipe, datapipe_condition 70',
             r.every((x) => x.slot === 71 && x.slot_source === 'datapipe' && x.datapipe_condition === 70 &&
                            x.assignment_row === 7), JSON.stringify([L.slot, L.slot_source, L.datapipe_condition, L.assignment_row]));
-      check('sona_id 1234567 on every row; link_phase main; datapipe_route main; not rerouted',
-            r.every((x) => x.sona_id === '1234567' && x.link_phase === 'main' && x.datapipe_route === 'main' &&
-                           x.rerouted_to_test === false), JSON.stringify([L.sona_id, L.datapipe_route, L.rerouted_to_test]));
+      check('sona_id 1234567 and participant_id 1234567 on every row; link_phase main; datapipe_route main; no rerouted_to_test column',
+            r.every((x) => x.sona_id === '1234567' && x.participant_id === '1234567' && x.link_phase === 'main' &&
+                           x.datapipe_route === 'main' && !('rerouted_to_test' in x)) &&
+            r.find((x) => x.block === 'participant_id').id_source === 'sona',
+            JSON.stringify([L.sona_id, L.participant_id, L.datapipe_route, Object.keys(L).filter((k) => /rerout/.test(k))]));
       const resp = pipe.dataLog.filter((d) => !/_contact_/.test(d.filename));
       const cont = pipe.dataLog.filter((d) => /_contact_/.test(d.filename));
       check('responses to the main participant experiment, main_participant_1234567_v5c_180_<Japan time>.csv',
@@ -402,7 +492,14 @@ async function rows(page) {
       const ctx = await context();
       const url = `index.html?code=${C.main_control_study}&sona_id=ABC123&lang=ja`;
       let page = await open(ctx, url);
-      await autopilot(page, { id: 'R_ZZZzzz999yyy777', stopAt: (s) => s.block === 'pairs' && s.phase === 'main' && s.block_trial === 3 });
+      await autopilot(page, {
+        id: 'R_ZZZzzz999yyy777',
+        stopAt: (s) => s.block === 'pairs' && s.phase === 'main' && s.block_trial === 3,
+        on: async (pg, s, isNew) => {
+          if (isNew && s.block === 'participant_id') await sonaIdScreen(pg, 'ABC123', 'ja', 'ID screen, JA');
+          return null;
+        },
+      });
       const before = await rows(page);
       check('slot 6 from the main control experiment', pipe.conditionLog.length === 1 &&
             pipe.conditionLog[0].id === IDS.main.control && last(before).slot === 6, JSON.stringify(pipe.conditionLog));
@@ -421,8 +518,9 @@ async function rows(page) {
             pipe.dataLog.some((d) => d.id === IDS.main.control && /^main_control_ABC123_v5c_180_/.test(d.filename)),
             JSON.stringify(pipe.dataLog.map((d) => [d.id, d.filename])));
       const endText = await page.evaluate(() => document.body.innerText);
-      check('the save failed: the download screen', /ダウンロード/.test(endText) &&
-            !!(await page.$('#end-download')), endText.slice(0, 200));
+      check('the save failed: the download screen, its first line now 「通信環境をお確かめください。」',
+            /ダウンロード/.test(endText) && endText.includes('通信環境をお確かめください。') &&
+            !endText.includes('原因であることが多い') && !!(await page.$('#end-download')), endText.slice(0, 200));
       await sleep(7000);
       check('no return to SONA by itself after a failed save (7 s)', pipe.sona.length === 0, JSON.stringify(pipe.sona));
       check('the return button is hidden before the download',
@@ -430,6 +528,17 @@ async function rows(page) {
       const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#end-download')]);
       check('the download is the response file (main_control_ABC123_...)', /^main_control_ABC123_v5c_180_/.test(dl.suggestedFilename()), dl.suggestedFilename());
       await sleep(300);
+      const after = await page.evaluate(() => {
+        const a = document.getElementById('end-sona-progress');
+        const box = document.getElementById('end-sona-after');
+        return { done: document.getElementById('end-download-done').innerText,
+                 progress: !!a && box.contains(a) && a.target === '_blank' && a.getAttribute('href'),
+                 text: box.innerText };
+      });
+      check('after the download: 「…実験にご参加いただき、ありがとうございました。」 and the progress-page line below the button',
+            after.done === 'ダウンロードが完了しました。実験にご参加いただき、ありがとうございました。' &&
+            after.progress === PROGRESS && after.text.includes('SONAに戻った後は、SONAの進捗ページで参加の記録をご確認いただけます。'),
+            JSON.stringify(after));
       check('after the download: the return-to-SONA text and button appear',
             await page.evaluate(() => { const e = document.getElementById('end-sona-after'); return !!e && e.style.display === 'block' && !!document.getElementById('end-sona'); }));
       await sleep(6000);
@@ -495,26 +604,34 @@ async function rows(page) {
     }
 
     // -----------------------------------------------------------------------
-    console.log('\n5. A superuser ID on a real (main) study link');
+    console.log('\n5. A real (main) study link: no superuser ID can be typed');
     {
       pipe.reset();
-      pipe.start[IDS.test.responses] = 0;
       pipe.counters = {};
+      pipe.start[IDS.main.participant] = 0;
       const ctx = await context();
       const page = await open(ctx, `index.html?code=${C.main_participant_study}&sona_id=555&lang=en`, { testUrl: true });
-      await autopilot(page, { id: SUPER, stopAt: (s) => s.block === 'setup' || s.step === 'setup' });
+      await autopilot(page, {
+        id: SUPER,                       // tried; the field is read-only
+        stopAt: (s) => s.block === 'setup' || s.step === 'setup',
+        on: async (pg, s, isNew) => {
+          if (isNew && s.block === 'participant_id') {
+            await pg.focus('#pid-input');
+            await pg.keyboard.press('Control+A');
+            await pg.keyboard.type(SUPER);
+          }
+          return null;
+        },
+      });
       const r = await rows(page);
-      check('the condition from the TEST responses experiment, not the real one',
-            pipe.conditionLog.length === 1 && pipe.conditionLog[0].id === IDS.test.responses, JSON.stringify(pipe.conditionLog));
-      check('rerouted_to_test, is_test and datapipe_route test on every row',
-            r.every((x) => x.rerouted_to_test === true && x.is_test === true && x.datapipe_route === 'test'),
-            JSON.stringify([last(r).rerouted_to_test, last(r).is_test, last(r).datapipe_route]));
-      const cont = pipe.dataLog.filter((d) => /_contact_/.test(d.filename));
-      check('the contact file to the TEST contact experiment', cont.length === 1 && cont[0].id === IDS.test.contact,
-            JSON.stringify(cont.map((d) => [d.id, d.filename])));
-      const t = await page.evaluate(() => [Platform.datapipeId(), Platform.completionURL()]);
-      check('responses would go to the TEST experiment; the return is to the TEST completion URL',
-            t[0] === IDS.test.responses && t[1] === URLS.test, JSON.stringify(t));
+      check('the ID stays the sona_id (555): participant_id 555, is_test false',
+            r.every((x) => x.participant_id === '555' && x.is_test === false), JSON.stringify([last(r).participant_id, last(r).is_test]));
+      check('the condition from the REAL main participant experiment; datapipe_route main; no rerouted_to_test column',
+            pipe.conditionLog.length === 1 && pipe.conditionLog[0].id === IDS.main.participant &&
+            r.every((x) => x.datapipe_route === 'main' && !('rerouted_to_test' in x)), JSON.stringify(pipe.conditionLog));
+      const t = await page.evaluate(() => [Platform.datapipeId(), Platform.contactDatapipeId(), Platform.completionURL()]);
+      check('the real experiments and the real completion URL',
+            t[0] === IDS.main.participant && t[1] === IDS.main.contact && t[2] === URLS.main.participant, JSON.stringify(t));
       await ctx.close();
     }
 
@@ -569,7 +686,25 @@ async function rows(page) {
       pipe.reset();
       const ctx = await context();
       const page = await open(ctx, `index.html?code=${C.test_participant_001}&sona_id=4242&lang=en`, { testUrl: true });
-      await autopilot(page, { id: 'R_abcDEF123ghi456' });
+      let idScreen = null;
+      await autopilot(page, {
+        id: 'R_abcDEF123ghi456',
+        on: async (pg, s, isNew) => {
+          if (isNew && s.block === 'participant_id') {
+            await pg.waitForSelector('#pid-input');
+            idScreen = await pg.evaluate(() => ({ value: document.getElementById('pid-input').value,
+              readOnly: document.getElementById('pid-input').readOnly,
+              hint: !!document.querySelector('.contact-fields .field-hint'),
+              nameReq: document.getElementById('contact-name').required,
+              card: document.querySelector('.contact-card').innerText }));
+          }
+          return null;
+        },
+      });
+      check('the ID screen of an individual code is as before: empty, editable ID with the R_ hint, name and email not required, "ID, or name and email"; first line "Please enter your participant ID."',
+            idScreen && idScreen.value === '' && !idScreen.readOnly && idScreen.hint && !idScreen.nameReq &&
+            /^Please enter your participant ID\.$/m.test(idScreen.card) && /instead/.test(idScreen.card) &&
+            !/invitation/.test(idScreen.card), JSON.stringify(idScreen));
       const r = await rows(page);
       check('no condition request; slot 1 from the code (slot_source code)',
             !pipe.conditionLog.length && r.every((x) => x.slot === 1 && x.slot_source === 'code' && x.datapipe_condition === null));
@@ -622,6 +757,89 @@ async function rows(page) {
       check('a study code on Pavlovia: the invalid link screen, with the reason in the debug box',
             s && s.block === 'link_invalid' && /needs DataPipe/.test(txt) && !pipe.conditionLog.length,
             JSON.stringify(s) + ' ' + txt.slice(0, 300));
+      await ctx.close();
+    }
+
+    // -----------------------------------------------------------------------
+    console.log('\n11. The short SONA test (test_participant_study)');
+    {
+      pipe.reset();
+      let ctx = await context();
+      let page = await open(ctx, `index.html?code=${C.test_participant_study}&sona_id=TEST01&lang=ja`, { testUrl: true });
+      await sleep(1500);
+      let s = await state(page);
+      const why = await page.evaluate(() => document.body.innerText);
+      check('on index.html: the invalid link screen, no request',
+            s && s.block === 'link_invalid' && /only for the short SONA test/.test(why) && !pipe.conditionLog.length,
+            JSON.stringify(s) + ' ' + why.slice(0, 200));
+      await page.close();
+      page = await open(ctx, `dev.html?code=${C.test_participant_study}&sona_id=TEST01&lang=ja`, { testUrl: true });
+      await sleep(1500);
+      const txt = await page.evaluate(() => document.body.innerText);
+      check('on dev.html without preset=short: refused, nothing started',
+            /Short test link refused/.test(txt) && /only for the\s+short SONA test/.test(txt) &&
+            !(await page.$('#dev-run-custom')) && !pipe.conditionLog.length, txt.slice(0, 300));
+      await ctx.close();
+
+      for (const withUrl of [true, false]) {
+        pipe.reset();
+        ctx = await context();
+        const sid = withUrl ? 'TEST01' : 'TEST02';
+        page = await open(ctx, `dev.html?code=${C.test_participant_study}&sona_id=${sid}&lang=ja&preset=short&n=3`,
+                          { testUrl: withUrl });
+        const tag = `dev.html preset=short n=3, test completion URL ${withUrl ? 'set' : 'empty'}`;
+        await autopilot(page, {
+          on: async (pg, st, isNew) => {
+            if (isNew && st.block === 'participant_id') await sonaIdScreen(pg, sid, 'ja', tag + ', ID screen');
+            return null;
+          },
+        });
+        const endAt = Date.now();
+        const r = await rows(page);
+        const L = last(r);
+        check(`${tag}: a short session (3 trials per block), is_dev and is_test, participant_id ${sid}, the TEST counter`,
+              r.every((x) => x.is_dev === true && x.is_test === true && x.shortened === true && x.shortened_to === 3 &&
+                             x.participant_id === sid && x.sona_id === sid && x.slot_source === 'datapipe' &&
+                             x.datapipe_route === 'test') &&
+              pipe.conditionLog.length === 1 && pipe.conditionLog[0].id === IDS.test.responses,
+              JSON.stringify([L.is_dev, L.is_test, L.shortened_to, L.participant_id, pipe.conditionLog]));
+        const files = pipe.dataLog.map((d) => [d.id, d.filename]);
+        check(`${tag}: uploads only to the test experiments, dev_test_participant_${sid}_... and dev_test_participant_contact_${sid}_...`,
+              pipe.dataLog.length === 2 &&
+              pipe.dataLog.some((d) => d.id === IDS.test.responses && new RegExp('^dev_test_participant_' + sid + '_v5c_180_').test(d.filename)) &&
+              pipe.dataLog.some((d) => d.id === IDS.test.contact && new RegExp('^dev_test_participant_contact_' + sid + '_').test(d.filename)),
+              JSON.stringify(files));
+        if (withUrl) {
+          await sonaEndScreen(page, 'ja', tag);
+          await sleep(7000);
+          check(`${tag}: returned to the TEST completion URL + ${sid}, after DataPipe confirmed, about 5 s after the final screen`,
+                pipe.sona.length === 1 && pipe.sona[0].url === URLS.test + sid &&
+                pipe.sona[0].at >= pipe.dataLog.find((d) => !/_contact_/.test(d.filename)).answeredAt &&
+                pipe.sona[0].at - endAt >= 4000 && pipe.sona[0].at - endAt <= 6500, JSON.stringify(pipe.sona));
+        } else {
+          const t = await page.evaluate(() => [Platform.completionURL(), !!document.getElementById('end-sona')]);
+          await sleep(7000);
+          check(`${tag}: no return to SONA (no button, nothing after 7 s)`,
+                t[0] === null && !t[1] && pipe.sona.length === 0, JSON.stringify([t, pipe.sona]));
+        }
+        check(`${tag}: no page errors`, !page.errors.length, page.errors.join('; '));
+        await ctx.close();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    console.log('\n12. The other test study code (test_control_study) on dev.html with preset=short');
+    {
+      pipe.reset();
+      const ctx = await context();
+      const page = await open(ctx, `dev.html?code=${C.test_control_study}&sona_id=999&lang=en&preset=short&n=1`, { testUrl: true });
+      await autopilot(page, {});
+      const t = await page.evaluate(() => [Platform.completionURL(), !!document.getElementById('end-sona'), Loader.isSonaShortTest()]);
+      await sleep(7000);
+      check('as in PR #5: the TEST counter, a short session, no return to SONA (test URL set)',
+            pipe.conditionLog.length === 1 && pipe.conditionLog[0].id === IDS.test.responses &&
+            t[0] === null && !t[1] && !t[2] && pipe.sona.length === 0, JSON.stringify([t, pipe.conditionLog, pipe.sona]));
+      check('no page errors', !page.errors.length, page.errors.join('; '));
       await ctx.close();
     }
   } catch (e) {

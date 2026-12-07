@@ -26,6 +26,14 @@
  * uploaded. Except: the superuser IDs, and any session whose link code is
  * a test code.
  *
+ * A SONA SESSION (a study code with a sona_id, Loader.sonaId()): the ID
+ * field is filled with the sona_id and read-only (greyed), the ID check
+ * accepts it (1 to 12 letters or digits, as the sona_id), and it is the
+ * participant ID recorded (id_source 'sona'). Name AND email are BOTH
+ * required: the screen cannot be continued without them (T.need_contact),
+ * and its text (T.body_sona) does not offer "an ID, or a name and email".
+ * Sessions with an individual code keep the screen below unchanged.
+ *
  * WITHOUT A VALID ?pid= IN THE LINK (and with allow_manual_id on and both
  * name and email collected) the participant must give EITHER a valid ID
  * OR both a name and a valid email address. The screen says giving all
@@ -286,8 +294,10 @@ var ParticipantID = (function () {
     var askId    = !!P.collect_id;
     var askName  = !!P.collect_name;
     var askEmail = !!P.collect_email;
-    var urlId    = fromURL();
-    var urlValid = !!(urlId && isValid(urlId));
+    var sonaId   = (typeof Loader !== 'undefined') ? Loader.sonaId() : null;
+    var sona     = !!(sonaId && askId);
+    var urlId    = sona ? sonaId : fromURL();
+    var urlValid = sona ? true : !!(urlId && isValid(urlId));
 
     // --- ID switched off: anonymous ID ------------------------------------
     if (!askId) {
@@ -312,7 +322,7 @@ var ParticipantID = (function () {
     // --- The form ----------------------------------------------------------
     // No valid ID in the link: the participant may give a name AND email
     // instead of an ID (needs both fields, and typed entry allowed).
-    var contactInstead = askId && !urlValid && !!P.allow_manual_id &&
+    var contactInstead = !sona && askId && !urlValid && !!P.allow_manual_id &&
                          askName && askEmail;
 
     var inResultsText = (Platform.contactStorage() === 'results_file');
@@ -323,27 +333,30 @@ var ParticipantID = (function () {
       // allowed; otherwise editable, pre-filled from the link if present.
       // Validity is set by check() below, not by `required`, because
       // without a link ID an empty field can be valid.
-      var locked = urlValid && !P.allow_manual_id;
+      // A SONA session: always the sona_id, read-only (greyed, CSS), no
+      // R_ hint.
+      var locked = sona || (urlValid && !P.allow_manual_id);
       fields +=
-        '<label>' + T.id_label +
+        '<label>' + (sona ? T.id_label_sona : T.id_label) +
         '<input type="text" name="pid" id="pid-input" ' +
         'autocomplete="off" autocapitalize="off" spellcheck="false" ' +
-        (locked ? 'readonly ' : '') +
+        (locked ? 'readonly aria-readonly="true" ' : '') +
         'value="' + (urlId ? _escapeHTML(urlId) : '') + '">' +
-        '<span class="field-hint">' + T.id_hint + '</span></label>';
+        (sona ? '' : '<span class="field-hint">' + T.id_hint + '</span>') + '</label>';
     }
+    var plain = contactInstead || sona;      // no "(optional)" on the labels
     if (askName) {
-      fields += '<label>' + (contactInstead ? T.name_label_plain : T.name_label) +
+      fields += '<label>' + (plain ? T.name_label_plain : T.name_label) +
                 '<input type="text" name="contact_name" id="contact-name" ' +
-                'autocomplete="name" maxlength="120"></label>';
+                'autocomplete="name" maxlength="120"' + (sona ? ' required' : '') + '></label>';
     }
     if (askEmail) {
       // type="email": the browser rejects a malformed address on submit.
       // An EMPTY field is allowed by the browser; whether it may be empty
-      // is decided by check() below.
-      fields += '<label>' + (contactInstead ? T.email_label_plain : T.email_label) +
+      // is decided by check() below (required in a SONA session).
+      fields += '<label>' + (plain ? T.email_label_plain : T.email_label) +
                 '<input type="email" name="contact_email" id="contact-email" ' +
-                'autocomplete="email" maxlength="200"></label>';
+                'autocomplete="email" maxlength="200"' + (sona ? ' required' : '') + '></label>';
     }
     fields += '</div>';
 
@@ -352,7 +365,7 @@ var ParticipantID = (function () {
       // The *_results_file texts say where name and email are kept on
       // Pavlovia (with the responses, not separately).
       preamble: '<div class="card contact-card"><h2>' + T.title + '</h2>' +
-                (contactInstead
+                (sona ? T.body_sona : contactInstead
                   ? (inResultsText ? T.body_no_pid_results_file : T.body_no_pid)
                   : ((askId ? T.body : '') +
                      ((askName || askEmail)
@@ -364,7 +377,7 @@ var ParticipantID = (function () {
                 '</div>',
       html: fields,
       button_label: T.button,
-      autofocus: askId ? 'pid-input' : '',
+      autofocus: sona ? (askName ? 'contact-name' : '') : (askId ? 'pid-input' : ''),
       data: { block: 'participant_id' },
 
       // Check as it is typed. The browser blocks Continue and shows the
@@ -374,11 +387,26 @@ var ParticipantID = (function () {
       //   - empty ID, no link ID           -> valid only with a name AND a
       //                                       valid email, else
       //                                       T.need_id_or_contact
+      //   - a SONA session: the ID is the sona_id (read-only, so the browser
+      //     does not check it); the name and the email are both required,
+      //     each field blocking Continue with T.need_contact while empty (a
+      //     malformed address gets the browser's own email message)
       on_load: function () {
         var input = document.getElementById('pid-input');
         if (!input) return;
         var nameEl  = document.getElementById('contact-name');
         var emailEl = document.getElementById('contact-email');
+        if (sona) {
+          var checkContact = function () {
+            if (nameEl) nameEl.setCustomValidity(nameEl.value.trim() ? '' : T.need_contact);
+            if (emailEl) emailEl.setCustomValidity(emailEl.value.trim() ? '' : T.need_contact);
+          };
+          [nameEl, emailEl].forEach(function (el) {
+            if (el) el.addEventListener('input', checkContact);
+          });
+          checkContact();
+          return;
+        }
         function check() {
           var v = normalise(input.value);
           var msg = '';
@@ -403,7 +431,13 @@ var ParticipantID = (function () {
         var name  = askName  ? String(r.contact_name  || '').trim() : '';
         var email = askEmail ? String(r.contact_email || '').trim() : '';
 
-        if (askId) {
+        if (askId && sona) {
+          // The sona_id, whatever the read-only field holds.
+          data.id_entered = sonaId;
+          data.id_valid   = true;
+          data.id_source  = 'sona';
+          accept(sonaId);
+        } else if (askId) {
           var candidate = normalise(r.pid || '');
           data.id_entered = candidate;
           data.id_valid   = isValid(candidate);

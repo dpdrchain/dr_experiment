@@ -277,10 +277,17 @@ https://<username>.github.io/<repo-name>/?code=<study code>&sona_id=%SURVEY_CODE
   file has been downloaded, with the button.
 - **Resuming and the completion check** are per study code **and**
   `sona_id`.
-- **Tests never use a real slot:** test study codes, `dev.html`, and a
-  superuser ID typed on a real study link use the test counter and the
-  test experiments (`rerouted_to_test` records the last). **Nobody should
-  go past the ID screen on a real SONA link before recruiting.**
+- **The ID screen** of a SONA session: the participant ID is the SONA ID,
+  filled in and read-only; **name and email address are both required**.
+- **The final screen** thanks the participant, asks them not to close the
+  page, returns to SONA, and links (new tab) to SONA's progress page
+  (`sona.progress_url`) for checking the record afterwards.
+- **Tests never use a real slot:** test study codes and `dev.html` use the
+  test counter and the test experiments. The **short SONA test link**
+  (`sona.short_test_link_id`, dev.html with `preset=short` only) runs a
+  short session from a SONA test study and returns to SONA through the
+  test completion URL. **Nobody should go past the ID screen on a real
+  SONA link before recruiting.**
 - **Individual codes** keep working (test codes, and anyone recruited
   outside SONA). A fallback individual code uses its fixed slot and does
   not move the counter, so its slot can repeat one the counter gave.
@@ -424,9 +431,11 @@ In `config.js`:
 | `platform` | `'auto'` (default: GitHub Pages → `github`, Pavlovia → `pavlovia`, your computer → `local`), or one of those set explicitly |
 | `libraries` | `'bundled'` (our `vendor/` copy, default) or `'pavlovia'` (Pavlovia's own `lib/vendors/`, only on Pavlovia) |
 | `datapipe.pilot`, `datapipe.main` | the six real DataPipe experiments: responses per group (`participant`, `control`) and one `contact` per phase. **Placeholders for now**: put the real IDs in before recruiting (`SETUP.md` §3). Each session uploads to the experiments of its phase; a SONA session also takes its slot from its responses experiment's condition counter (`conditions: 128`) |
-| `datapipe.test` | the two test experiments (`responses` `VoYGtg5yKGr2`, `contact` `T8mzFmXrMcjw`): every dev.html session, test codes, and a superuser ID on a real study link. Never the real experiments |
+| `datapipe.test` | the two test experiments (`responses` `VoYGtg5yKGr2`, `contact` `T8mzFmXrMcjw`): every dev.html session and test codes. Never the real experiments |
 | `sona.completion_urls` | SONA's client-side completion URL of each of the four SONA studies, ending in `survey_code=` (placeholders for now), and `test` for a SONA test study (empty: test study codes do not return to SONA). `SETUP.md` §6a |
 | `sona.redirect_delay_ms` | how long the final screen waits before returning to SONA after a confirmed save (5 000) |
+| `sona.progress_url` | SONA's progress page, linked (new tab) below the "Return to SONA" button for checking the record afterwards; never used for the return itself |
+| `sona.short_test_link_id` | the ONE study code that runs the short SONA test on dev.html (`test_participant_study`); refused on index.html. `SETUP.md` §6a |
 | `participant.contact_storage` | `'auto'` (default: in the response file on Pavlovia, separate DataPipe file elsewhere), `'datapipe'` or `'results_file'` |
 | `debug` | validation report in the console; upload details on the completion screen |
 | `blocks.*` | each step on or off (see the session table). Turning a step off removes it; the order of the steps is fixed in `src/main.js`. `blocks.positions` must stay `[1, 2]` on `index.html` |

@@ -93,9 +93,8 @@ var CONFIG = {
   // to the experiments of its phase, and the responses also by group:
   //
   //   test   EVERY dev.html session; sessions started with a test code
-  //          (individual or study); a superuser ID typed on a real study
-  //          link. One responses and one contact experiment for both
-  //          groups.
+  //          (individual or study). One responses and one contact
+  //          experiment for both groups.
   //   pilot  sessions started with a pilot code (the SONA pilot studies,
   //          or an individual pilot code)
   //   main   sessions started with a main code (the real SONA studies, or
@@ -154,8 +153,9 @@ var CONFIG = {
   // with their sona_id added. index.html only; never from dev.html.
   //
   //   test: the completion URL of a SONA TEST study, for the test study
-  //         codes (and a superuser ID on a real study link). Empty: those
-  //         sessions do not redirect.
+  //         codes on index.html and the short SONA test link on dev.html
+  //         (short_test_link_id, below). Empty: those sessions do not
+  //         redirect.
   //
   // >>> The four real URLs are placeholders: validate.js refuses a
   // placeholder when debug is off, and any URL that is not https:// or
@@ -177,6 +177,22 @@ var CONFIG = {
       test: '',
     },
     redirect_delay_ms: 5000,
+
+    // SONA's progress page, where participants can check their
+    // participation record. The final screen of a SONA session links to it
+    // (in a new tab) below the "Return to SONA" button, for checking
+    // afterwards only: the return itself always uses the completion URL.
+    progress_url: 'https://bs-hokudai.sona-systems.com/progress.aspx',
+
+    // The ONE study code allowed to run the short SONA test, by its
+    // link_id: on dev.html with ?preset=short&n=N it runs the short session
+    // (as the short test link), with the ID locked to the sona_id, the slot
+    // from the TEST counter, the test experiments only, and at the end the
+    // return to SONA through completion_urls.test (none if empty). It works
+    // ONLY there: on index.html, or on dev.html without preset=short, it is
+    // refused. Must be a test study code ('test_<group>_study'), or '' for
+    // none. tools/make_links.py --sona --dev-short N writes its link.
+    short_test_link_id: 'test_participant_study',
   },
 
   // -----------------------------------------------------------------------

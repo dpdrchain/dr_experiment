@@ -182,6 +182,18 @@ var Loader = (function () {
     return '';
   }
 
+  // The ONE study code allowed to run the short SONA test
+  // (CONFIG.sona.short_test_link_id). It works only on dev.html with
+  // ?preset=short (main.js refuses it on index.html, the dev menu without
+  // the preset); there it returns to SONA like a real session.
+  function isShortTestCode() {
+    var id = CONFIG.sona && CONFIG.sona.short_test_link_id;
+    return !!id && isStudy() && linkId() === id;
+  }
+  function isSonaShortTest() {
+    return !!window.DEV_MODE && isShortTestCode() && _param('preset') === 'short';
+  }
+
   // What marks this link as done, and keys its stored progress: the
   // link_id; for a study code (everyone in a SONA study shares it) the
   // link_id plus the sona_id.
@@ -619,6 +631,8 @@ var Loader = (function () {
     isStudy:             isStudy,
     sonaId:              sonaId,
     sonaProblem:         sonaProblem,
+    isShortTestCode:     isShortTestCode,
+    isSonaShortTest:     isSonaShortTest,
     completionKey:       completionKey,
     setSlot:             setSlot,
     slotState:           slotState,

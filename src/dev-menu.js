@@ -359,6 +359,14 @@ var DevMenu = (function () {
   function show(summary, onStart) {
     var shortReq = _shortLink();
     if (shortReq) { _runShortLink(shortReq, onStart); return; }
+    // The short SONA test's study code (CONFIG.sona.short_test_link_id)
+    // runs only as a short test link, never from the menu.
+    if (Loader.isShortTestCode()) {
+      _runShortLink({ error: 'This study code (' + Loader.linkId() + ') is only for the ' +
+                             'short SONA test: dev.html?code=<code>&sona_id=<SONA ID>' +
+                             '&lang=ja&preset=short&n=41.' }, onStart);
+      return;
+    }
 
     var group = Loader.group();
     var slot  = Loader.slot();

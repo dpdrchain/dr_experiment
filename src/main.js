@@ -138,8 +138,7 @@ function _buildPavloviaInit() {
 // After consent and the ID screen (never on page load), the session asks
 // its RESPONSES experiment for a condition (Platform.conditionId(): the
 // pilot or main experiment of its phase and group; the test responses
-// experiment for a test study code, dev.html, or a superuser ID on a real
-// study link). DataPipe's counter answers 0 to n - 1 and moves on, so
+// experiment for a test study code or dev.html). DataPipe's counter answers 0 to n - 1 and moves on, so
 // slot = condition + 1, and slot n uses row ((n - 1) mod 64) + 1 of the
 // group's table.
 //
@@ -327,7 +326,7 @@ function _buildSaveNodes() {
       type:          jsPsychPipe,
       action:        'save',
       // The responses experiment of the session's phase and group (test
-      // for dev.html, test codes and a superuser on a real study link).
+      // for dev.html and test codes).
       experiment_id: function () { return Platform.datapipeId(); },
       filename:      function () {
         return Record.dataFilename(ParticipantID.get());
@@ -465,7 +464,7 @@ function _buildCompletionNode() {
         if (sona) {
           html += '<div id="end-sona-after" style="display:none">' + E.sona_after_download +
                   '<p><button id="end-sona" class="calib-btn">' + E.sona_button +
-                  '</button></p></div>';
+                  '</button></p>' + _sonaProgressHTML(E) + '</div>';
         }
       } else {
         // No contact sentence on the thank-you screen; the failure screen
@@ -474,7 +473,7 @@ function _buildCompletionNode() {
                (sona ? E.body_sona : E.body);
         if (sona) {
           html += E.sona_body + '<p><button id="end-sona" class="calib-btn">' +
-                  E.sona_button + '</button></p>';
+                  E.sona_button + '</button></p>' + _sonaProgressHTML(E);
         }
       }
 
@@ -495,8 +494,7 @@ function _buildCompletionNode() {
                 '</code>' : '') + ', slot <code>' + Loader.slot() + '</code> from <code>' +
                 Loader.slotSource() + '</code>' + (Loader.datapipeCondition() !== null
                   ? ' (DataPipe condition ' + Loader.datapipeCondition() + ')' : '') +
-                ', DataPipe route <code>' + Platform.route() + '</code>' +
-                (Platform.rerouted() ? ' (superuser ID on a real study link)' : '') + '</p>' +
+                ', DataPipe route <code>' + Platform.route() + '</code></p>' +
                 (Loader.isStudy() ? '<p>SONA: sona_id <code>' + Loader.sonaId() +
                   '</code>, return to <code>' + (_sonaURL() || 'none (no redirect)') +
                   '</code></p>' : '');
@@ -594,9 +592,21 @@ function _buildCompletionNode() {
   };
 }
 
+// The line under the "Return to SONA" button: SONA's progress page
+// (CONFIG.sona.progress_url), in a NEW TAB, so this page stays and still
+// returns to SONA through the completion URL. For checking afterwards only.
+function _sonaProgressHTML(E) {
+  var url = CONFIG.sona && CONFIG.sona.progress_url;
+  if (!url) return '';
+  var a = '<a id="end-sona-progress" href="' + String(url).replace(/"/g, '&quot;') +
+          '" target="_blank" rel="noopener noreferrer">' + E.sona_progress_link + '</a>';
+  return '<p class="sona-progress">' + E.sona_progress.replace(/\{PROGRESS_LINK\}/g, a) + '</p>';
+}
+
 // The SONA completion URL with this session's sona_id, or null (no
-// redirect: not a study code, dev.html, not DataPipe, or the test route
-// with no test URL set). Platform.completionURL ends in "survey_code=".
+// redirect: not a study code, dev.html other than the short SONA test, not
+// DataPipe, or a test route with no test URL set). Platform.completionURL
+// ends in "survey_code=".
 function _sonaURL() {
   var base = Platform.completionURL();
   var id = Loader.sonaId();
@@ -758,6 +768,12 @@ function runExperiment(opts) {
   if (Loader.isStudy()) {
     // A study code (SONA): no slot yet (DataPipe gives it after the ID
     // screen). It needs a valid sona_id, and DataPipe, so not on Pavlovia.
+    // The short SONA test's code works only on dev.html (preset=short).
+    if (!window.DEV_MODE && Loader.isShortTestCode()) {
+      _runLinkScreen('invalid', 'this study code (' + Loader.linkId() + ') is only for ' +
+                                'the short SONA test on dev.html, never on index.html');
+      return;
+    }
     if (Platform.name() === 'pavlovia') {
       _runLinkScreen('invalid', 'a study code (' + Loader.linkId() + ') needs DataPipe for ' +
                                 'its slot; study codes are not used on Pavlovia');

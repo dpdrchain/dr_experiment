@@ -22,11 +22,8 @@
  *   Platform.route()           'test' | 'pilot' | 'main': whose DataPipe
  *       experiments this session uses (CONFIG.datapipe):
  *         'test'  every dev.html session; a test code (individual or
- *                 study); a superuser ID typed on a real (pilot or main)
- *                 study link, from the moment the ID is accepted
+ *                 study)
  *         'pilot' / 'main'  the phase of the link's code
- *   Platform.rerouted()        true when a superuser ID on a real study
- *       link sent the session to the test experiments
  *   Platform.datapipeId()      the DataPipe experiment for the responses:
  *       test.responses, or <phase>.<group>
  *   Platform.contactDatapipeId()   ... for the contact file: test.contact,
@@ -36,10 +33,11 @@
  *       datapipeId(). (Pavlovia has no DataPipe: its responses go to the
  *       Pavlovia project, as before, and a study code is refused there.)
  *   Platform.completionURL()   where the session returns to SONA, or null:
- *       index.html, study code, DataPipe (GitHub Pages) only; the SONA
+ *       a study code with a sona_id, DataPipe (GitHub Pages) only; the SONA
  *       completion URL of the study (CONFIG.sona.completion_urls), or for
- *       the test route the test URL (empty: no redirect). The sona_id is
- *       added by main.js.
+ *       a test study code the test URL (empty: no redirect). On dev.html
+ *       ONLY the short SONA test (Loader.isSonaShortTest()), always to the
+ *       test URL. The sona_id is added by main.js.
  *
  *   Platform.libraries()       'bundled' | 'pavlovia'
  *       The copy actually loaded. 'pavlovia' (Pavlovia's own lib/vendors/)
@@ -94,18 +92,10 @@ var Platform = (function () {
     return (_loadPlatform === 'pavlovia') ? 'results_file' : 'datapipe';
   }
 
-  // A superuser ID typed on a real (pilot or main) study link.
-  function rerouted() {
-    return !window.DEV_MODE && typeof Loader !== 'undefined' && Loader.isStudy() &&
-           Loader.linkPhase() !== 'test' &&
-           typeof ParticipantID !== 'undefined' && ParticipantID.isSuperuser();
-  }
-
   function route() {
     if (window.DEV_MODE) return 'test';
     var phase = (typeof Loader !== 'undefined') ? Loader.linkPhase() : null;
-    if (phase === 'pilot' || phase === 'main') return rerouted() ? 'test' : phase;
-    return 'test';
+    return (phase === 'pilot' || phase === 'main') ? phase : 'test';
   }
 
   function datapipeId() {
@@ -122,8 +112,9 @@ var Platform = (function () {
   function conditionId() { return datapipeId(); }
 
   function completionURL() {
-    if (window.DEV_MODE || name() !== 'github') return null;
+    if (name() !== 'github') return null;
     if (typeof Loader === 'undefined' || !Loader.isStudy() || !Loader.sonaId()) return null;
+    if (window.DEV_MODE && !Loader.isSonaShortTest()) return null;
     var u = (CONFIG.sona && CONFIG.sona.completion_urls) || {};
     var r = route();
     var url = (r === 'test') ? u.test : (u[r] && u[r][Loader.group()]);
@@ -199,7 +190,6 @@ var Platform = (function () {
     loadPlatform:        function () { return _loadPlatform; },
     contactStorage:      contactStorage,
     route:               route,
-    rerouted:            rerouted,
     datapipeId:          datapipeId,
     contactDatapipeId:   contactDatapipeId,
     conditionId:         conditionId,

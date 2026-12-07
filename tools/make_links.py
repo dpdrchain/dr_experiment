@@ -28,6 +28,16 @@ writes the two test study links (for a SONA test study), --phase pilot or
 main one phase, --group one group. Written to
 links_private_sona[_<phase>][_<group>][_<lang>].csv.
 
+THE SHORT SONA TEST LINK (--sona --dev-short N): the ONE link of the study
+code named by sona.short_test_link_id in config.js (test_participant_study),
+for a SONA TEST study's Study URL field (SETUP.md, "The short SONA test"):
+
+  <base-url>dev.html?code=<that code>&sona_id=%SURVEY_CODE%&lang=ja&preset=short&n=N
+
+written to links_private_sona_<phase>_<group>[_<lang>]_short<N>.csv (e.g.
+links_private_sona_test_participant_ja_short41.csv). Any other code is
+refused (--phase or --group naming another one, or the setting empty).
+
 SHORT TEST LINKS (--dev-short N): for test codes only, links to the short
 test session on dev.html (SETUP.md, "Short test links"):
 
@@ -45,7 +55,7 @@ Usage (Python 3.8+, standard library only):
 
   python3 tools/make_links.py --private-dir DIR --base-url URL
           [--lang ja|en] [--phase test|pilot|main] [--group participant|control]
-          [--public-file FILE] [--dev-short N | --sona] [--show]
+          [--public-file FILE] [--dev-short N] [--sona] [--show]
 
 --public-file: before writing, check that every selected code opens its
 entry in that public file with the same link_id, phase, group and slot.
@@ -57,6 +67,7 @@ import csv
 import importlib.util
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -111,6 +122,24 @@ def make_dev_short_link(base, code, lang, n):
             '&preset=short&n=%d' % n)
 
 
+def make_sona_short_link(base, code, lang, n):
+    """The short SONA test: dev.html, the study code, sona_id for SONA to
+    fill in, then the short preset."""
+    base = _base(base)
+    if base.endswith('.html'):
+        base = base[:base.rfind('/') + 1]
+    return (base + 'dev.html?code=' + code + '&sona_id=' + SONA_PLACEHOLDER +
+            (('&lang=' + lang) if lang else '') + '&preset=short&n=%d' % n)
+
+
+def short_test_link_id(config_file=None):
+    """sona.short_test_link_id from config.js ('' when empty or absent)."""
+    path = Path(config_file) if config_file else mlc.repo_root() / 'config.js'
+    text = path.read_text(encoding='utf-8')
+    m = re.search(r"^\s*short_test_link_id\s*:\s*'([^']*)'", text, re.M)
+    return m.group(1) if m else ''
+
+
 def check_public(rows, public_file):
     """Problems for the selected rows against a public file (as in
     make_link_codes.py --verify, for these rows)."""
@@ -155,11 +184,12 @@ def main(argv=None):
                          'per block (1 to 200; 41 shows the first break)')
     ap.add_argument('--sona', action='store_true',
                     help='the SONA study links (study codes, with sona_id=%%SURVEY_CODE%%): '
-                         'pilot and main by default, --phase test for the test study links')
+                         'pilot and main by default, --phase test for the test study links; '
+                         'with --dev-short N, the one short SONA test link '
+                         '(sona.short_test_link_id in config.js)')
     ap.add_argument('--show', action='store_true', help='print the links')
     args = ap.parse_args(argv)
-    if args.sona and args.dev_short is not None:
-        ap.error('--sona and --dev-short cannot be combined')
+    sona_short = args.sona and args.dev_short is not None
     if args.dev_short is not None:
         if not 1 <= args.dev_short <= 200:
             ap.error('--dev-short N: N must be from 1 to 200 (main trials per block)')
@@ -182,7 +212,23 @@ def main(argv=None):
         if problems:
             raise mlc.Problem('The private table has problems; no links written:\n  ' +
                               '\n  '.join(problems) + '\nRun make_link_codes.py --verify.')
-        if args.sona:
+        if sona_short:
+            sid = short_test_link_id()
+            if not sid:
+                raise mlc.Problem('--sona --dev-short: sona.short_test_link_id in config.js is '
+                                  'empty, so no code may run the short SONA test.')
+            sel = [r for r in rows if mlc.is_study(r) and r['link_id'] == sid]
+            if not sel:
+                raise mlc.Problem('--sona --dev-short: no study code %s in the private table. '
+                                  'Make the study codes first: make_link_codes.py --extend '
+                                  '--study.' % sid)
+            r = sel[0]
+            if args.group and args.group != r['group']:
+                raise mlc.Problem('--sona --dev-short writes only %s (sona.short_test_link_id '
+                                  'in config.js); it refuses any other code (--group %s).'
+                                  % (sid, args.group))
+            args.phase, args.group = r['phase'], r['group']
+        elif args.sona:
             phases = [args.phase] if args.phase else ['pilot', 'main']
             sel = [r for r in rows if mlc.is_study(r) and r['phase'] in phases
                    and (not args.group or r['group'] == args.group)]
@@ -200,7 +246,10 @@ def main(argv=None):
         if not sel:
             raise mlc.Problem('No rows match --phase %s --group %s.' % (args.phase or '(any)',
                                                                         args.group or '(any)'))
-        if args.sona:
+        if sona_short:
+            links = [make_sona_short_link(args.base_url, r['code'], args.lang, args.dev_short)
+                     for r in sel]
+        elif args.sona:
             links = [make_sona_link(args.base_url, r['code'], args.lang) for r in sel]
         elif args.dev_short is not None:
             links = [make_dev_short_link(args.base_url, r['code'], args.lang, args.dev_short)
@@ -225,7 +274,8 @@ def main(argv=None):
         counts = {}
         for r in sel:
             counts[(r['phase'], r['group'])] = counts.get((r['phase'], r['group']), 0) + 1
-        print('Wrote %d %slinks to %s' % (len(sel), 'SONA study ' if args.sona else '', out))
+        print('Wrote %d %slinks to %s' % (len(sel), 'short SONA test ' if sona_short else
+                                          'SONA study ' if args.sona else '', out))
         print('  ' + ', '.join('%s %s %d' % (p, g, n) for (p, g), n in sorted(
             counts.items(), key=lambda x: (mlc.PHASES.index(x[0][0]), mlc.GROUPS.index(x[0][1])))))
         if args.public_file:

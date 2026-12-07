@@ -104,7 +104,6 @@ also go by group:
 |---|---|---|---|
 | every `dev.html` session | `test.responses` | `test.contact` | the test counter |
 | a test code (individual or study) | `test.responses` | `test.contact` | the test counter |
-| a superuser ID typed on a real study link | `test.responses` | `test.contact` | the test counter |
 | a pilot code | `pilot.<group>` | `pilot.contact` | the counter of `pilot.<group>` |
 | a main code | `main.<group>` | `main.contact` | the counter of `main.<group>` |
 
@@ -571,11 +570,12 @@ address as `--base-url` (§7).
 - `NODE_PATH=~/.cache/dpdr-test/node_modules node tools/test_sona_e2e.js`:
   SONA (§6a): study codes, the slot from DataPipe's condition counter after
   the ID screen, resuming with the same slot, the "try again" screen,
-  invalid SONA links, the uploads per phase and group, the return to SONA
-  only after a confirmed save (or after the download), and that test
-  codes, superuser IDs and dev.html never use a real slot. Nothing is
-  sent: DataPipe and SONA are intercepted (it fetches the DataPipe plugin
-  0.4.0 with `npm pack` once).
+  invalid SONA links, the SONA ID screen (the ID locked, name and email
+  required), the uploads per phase and group, the final screen and the
+  return to SONA only after a confirmed save (or after the download), the
+  short SONA test link, and that test codes and dev.html never use a real
+  slot. Nothing is sent: DataPipe and SONA are intercepted (it fetches the
+  DataPipe plugin 0.4.0 with `npm pack` once).
 
 #### Editing the table in Excel or Numbers
 
@@ -817,10 +817,10 @@ that the return to SONA waits for the upload; see below.)
 
 There are **four SONA studies**: pilot/participants, pilot/controls,
 main/participants and main/controls. Their SONA survey codes are probably
-**different for the same person in different SONA studies**, so the SONA
-ID does not replace the participant ID: the ID screen stays exactly as it
-is, and participants type their participant ID (from the questionnaire),
-or their name and email address; all three is best.
+**different for the same person in different SONA studies**. In a SONA
+session the participant ID is the SONA ID, so **name and email address are
+both required** there: they are what links the same person across studies
+and to the questionnaire.
 
 ### The link
 
@@ -837,8 +837,15 @@ digits (SONA's codes are numbers of 4 to 7 digits); a study code with no
 
 ### What happens in a session
 
-1. Consent, full screen and the window check, the ID screen: as always.
-   Opening the link uses nothing up.
+1. Consent, full screen and the window check: as always. Opening the link
+   uses nothing up.
+   **The ID screen** of a SONA session: the participant ID field is filled
+   in with the `sona_id` and cannot be edited (greyed); the ID check
+   accepts it (1 to 12 letters or digits), and it is the `participant_id`
+   recorded (`id_source = sona`). **Name and email address are both
+   required**: the screen cannot be continued without them, and its text
+   no longer offers "an ID, or a name and email". Sessions with an
+   individual code keep the usual ID screen.
 2. **After the ID screen**, the experiment asks the responses experiment of
    its phase and group (§3) for a condition number (never on page load).
    While it waits, *"Please wait a moment."* is shown. Slot = number + 1
@@ -855,12 +862,19 @@ digits (SONA's codes are numbers of 4 to 7 digits); a study code with no
    experiment of the phase and group, the contact file to the contact
    experiment of the phase.
 6. **Back to SONA**, only **after DataPipe has confirmed** that the
-   responses were saved: the final screen says the participant will be
-   returned to SONA, does so after 5 seconds, and has a button to do it at
-   once. The address is the study's completion URL with the `sona_id`
-   added. If the upload fails, the existing download screen is shown, and
-   there is **no automatic return**: once the file has been downloaded, the
-   "Return to SONA" button appears below the email instruction.
+   responses were saved. The final screen thanks the participant, says the
+   responses have been saved and asks them not to close the page, because
+   in a few seconds they will be returned to SONA, where the participation
+   is recorded. It does so after 5 seconds, and has a button ("Return to
+   SONA now") to do it at once. The address is always the study's
+   completion URL with the `sona_id` added. Below the button, one line
+   links to **SONA's progress page** (`CONFIG.sona.progress_url`, in a new
+   tab), where participants can check their participation record
+   afterwards; it is never a substitute for the completion URL. Nothing is
+   said about the reward. If the upload fails, the existing download
+   screen is shown, and there is **no automatic return**: once the file has
+   been downloaded, the "Return to SONA" button appears below the email
+   instruction, with the same progress-page line below it.
 
 Every row records `sona_id`, `slot`, `slot_source = datapipe` and
 `datapipe_condition` (the raw number). Files are named
@@ -877,7 +891,9 @@ resumes, or, once finished, sees only the completion message.
 > recruiting.** Every condition request uses up a number on the real
 > counter, and nothing resets it. Opening the link and looking at the
 > consent screen is harmless; the request happens only after the ID screen.
-> To try the flow, use a test study link, or type a superuser ID (below).
+> To try the flow, use a test study link or the short SONA test link
+> (below). The ID field of a SONA session cannot be edited, so a superuser
+> ID cannot be typed there.
 
 ### Test sessions never touch the real counter
 
@@ -886,12 +902,9 @@ resumes, or, once finished, sees only the completion message.
   for both groups) and upload to the test experiments. Use them in a SONA
   test study. They return to SONA only if
   `CONFIG.sona.completion_urls.test` is set; empty, they do not redirect.
-- **A superuser ID** (`Z_21121989`, `CHAIN_2026`) typed on a **real** study
-  link turns the session into a test: test counter, test experiments, no
-  real slot used, and the return goes only to the test completion URL if
-  set. Every row records `rerouted_to_test = True` (and `is_test = True`).
 - **dev.html** with a study code (`dev.html?code=<study code>&sona_id=1234`)
-  also uses the test counter, and never returns to SONA.
+  also uses the test counter, and never returns to SONA, except the short
+  SONA test link (below).
 - **Individual codes** keep working exactly as before (test codes, and a
   fallback for anyone recruited outside SONA). A `sona_id` in their link is
   ignored: not recorded, no return to SONA. **A fallback individual code
@@ -899,6 +912,48 @@ resumes, or, once finished, sees only the completion message.
   repeat one the counter gave.**
 - **Pavlovia** has no DataPipe: a study code there shows the "Invalid link"
   screen (the reason is in the debug box).
+
+### The short SONA test link (one test study code, dev.html only)
+
+To take part in a **SONA test study** with SONA test accounts, in a short
+session, and check that the SONA ID is read and saved and that SONA marks
+the participation as completed.
+
+- **Exactly one study code** can do this: the one named by
+  `CONFIG.sona.short_test_link_id` (`test_participant_study`).
+- **It works only on dev.html with `preset=short`:**
+  `dev.html?code=<that code>&sona_id=%SURVEY_CODE%&lang=ja&preset=short&n=N`.
+  On `index.html` it shows the "Invalid link" screen, and on `dev.html`
+  without `preset=short` a "Short test link refused" page, so it can never
+  be mistaken for a real link.
+- **The session:** the short session of the short test link (practice in
+  full, `n` trials per block, a catch trial in each block, the rest
+  skippable, no trial labels); the ID filled in with the `sona_id` and
+  locked, name and email required, as in a real SONA session; the slot from
+  the **test** counter; uploads only to the **test** experiments (every row
+  `is_dev = True`, `is_test = True`; files `dev_test_participant_<sona_id>_…`).
+- **At the end** it returns to SONA through the **test completion URL**
+  (`CONFIG.sona.completion_urls.test`) exactly as a real SONA session
+  would: only after DataPipe has confirmed the save, after 5 seconds or
+  with the button. If that URL is empty, there is no return.
+- **Every other code** behaves as before: the other test study code
+  (`test_control_study`), all real study codes and all individual codes.
+
+To make the link (from your clone; once the study codes exist):
+
+```bash
+cd ~/Documents/postdoctoral_research/dpdrchain/dr_experiment
+python3 tools/make_links.py --private-dir ~/dpdr_private/link_codes \
+    --base-url https://dpdrchain.github.io/dr_experiment/ \
+    --sona --dev-short 41 --lang ja --public-file data/links/codes.json
+```
+
+This writes `links_private_sona_test_participant_ja_short41.csv` (one
+link) to your private folder; add `--show` to print it. Paste the link
+into the SONA **test** study's Study URL field, and that study's
+client-side completion URL (without the trailing `XXX`) into
+`CONFIG.sona.completion_urls.test`. `make_links.py` refuses any other code
+for this option.
 
 ### Setting it up
 
@@ -1134,9 +1189,9 @@ invitation while any item fails. In addition, for deployment:
       in `config.js`; condition assignment ON (128) on the four real
       responses experiments, OFF on the contact ones; the four SONA links
       (`make_links.py --sona`) pasted into the Study URL fields; one SONA
-      test study run through with a test study link (or a superuser ID)
-      returns to SONA; nobody has gone past the ID screen on a real SONA
-      link
+      test study run through with the short SONA test link (or a test
+      study link) returns to SONA and is marked completed; nobody has gone
+      past the ID screen on a real SONA link
 - [ ] All images load (no grey boxes, no console 404s; `failed_images` is
       `[]` on both `preload` rows)
 - [ ] `data/links/codes.json` committed, and `make_link_codes.py --verify`

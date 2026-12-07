@@ -201,9 +201,9 @@ var TEXT_EN = {
   //              the participant's link is not called invalid.
   link: {
     invalid_title:   'Invalid link',
-    invalid_body:    '<p>This link is not valid. Please open the link from your ' +
-                     'invitation email exactly as it was sent. If it still does ' +
-                     'not work, please contact the researcher.</p>',
+    invalid_body:    '<p>This link is not valid. Please open the study again from ' +
+                     'SONA, or from the link you received, without changing it. ' +
+                     'If it still does not work, please contact the researcher.</p>',
     unchecked_title: 'The link could not be checked',
     unchecked_body:  '<p>Your link could not be checked because of a technical ' +
                      'problem. Please reload the page in a few minutes. If it ' +
@@ -541,13 +541,13 @@ var TEXT_EN = {
                    'button again. If it still does not work, please contact ' +
                    'the researcher.</p>',
 
-    small_title: 'This window is too small for the study',
+    small_title: 'The window is too small',
     small_body:
       '<p>This study requires a window of a minimum size, so that it is ' +
       'shown under similar conditions for everyone. This window is smaller ' +
       'than that.</p>' +
       '<p>Please make your browser window larger, or use a computer with a ' +
-      'larger screen, and then open the link from your invitation again.</p>' +
+      'larger screen, and then open the study again.</p>' +
       '<p>If your browser is zoomed in, setting the zoom back to 100% ' +
       '(Ctrl + 0, or &#8984; + 0 on a Mac) may be sufficient.</p>',
     small_size:
@@ -633,8 +633,8 @@ var TEXT_EN = {
     id_hint:        '<code>R_</code> followed by 15 letters and numbers. ' +
                     'Capital and small letters are distinguished.',
     // Plain text: shown by the browser in a small bubble if the ID is wrong.
-    invalid:        'This ID was not recognised. Please check your invitation ' +
-                    'email. Capital and small letters are distinguished.',
+    invalid:        'This ID was not recognised. Please check the ID you were ' +
+                    'given. Capital and small letters are distinguished.',
     optional_note:  '<p>Your <b>name</b> and <b>email address</b> are ' +
                     '<b>optional</b>. If you provide them, they are stored ' +
                     'separately from your answers and used only to contact ' +
@@ -652,8 +652,7 @@ var TEXT_EN = {
 
     // When the link carries no participant ID: an ID, or a name AND an
     // email address, are needed to continue.
-    body_no_pid:    '<p>Please enter your participant ID from your invitation ' +
-                    'email.</p>' +
+    body_no_pid:    '<p>Please enter your participant ID.</p>' +
                     '<p>If you do not have it, please enter your <b>name</b> ' +
                     'and <b>email address</b> instead. Providing all three is ' +
                     'preferable.</p>' +
@@ -663,8 +662,7 @@ var TEXT_EN = {
                     'answers to you.</p>',
     // Pavlovia (contact_storage 'results_file'): kept with the answers.
     body_no_pid_results_file:
-                    '<p>Please enter your participant ID from your invitation ' +
-                    'email.</p>' +
+                    '<p>Please enter your participant ID.</p>' +
                     '<p>If you do not have it, please enter your <b>name</b> ' +
                     'and <b>email address</b> instead. Providing all three is ' +
                     'preferable.</p>' +
@@ -678,6 +676,17 @@ var TEXT_EN = {
                     'outside the research team.</p>',
     name_label_plain:  'Name',
     email_label_plain: 'Email address',
+
+    // A SONA session (a study code with a sona_id): the ID field holds the
+    // SONA ID, read-only; name and email are both required. body_sona
+    // replaces the body above; the privacy sentence follows it as always.
+    body_sona:      '<p>Your SONA ID has been filled in automatically.</p>' +
+                    '<p>Please enter your <b>name</b> and <b>email address</b>; ' +
+                    'both are required. They are stored separately from your ' +
+                    'answers and used only to contact you about this study.</p>',
+    id_label_sona:  'Participant ID (SONA ID)',
+    // Plain text: shown by the browser in a small bubble while either is empty.
+    need_contact:   'Please enter your name and email address.',
     // Plain text: shown by the browser in a small bubble.
     need_id_or_contact: 'Please enter your participant ID, or your name and ' +
                         'email address.',
@@ -705,28 +714,34 @@ var TEXT_EN = {
                   'You may now close this page.</p>',
 
     fail_title:   'Your responses could not be saved automatically',
-    fail_body:    '<p>This is usually caused by a network problem.</p>' +
+    fail_body:    '<p>Please check your network connection.</p>' +
                   '<p>Please download your responses with the button below and ' +
                   'send the file by email to {CONTACT}.</p>' +
                   '<p><b>Please do not close this page until the file has ' +
                   'downloaded.</b></p>',
     fail_button:  'Download my responses',
-    fail_done:    'The file has been downloaded. Thank you. Once you have ' +
-                  'emailed it, you may close this page.',
+    fail_done:    'The file has been downloaded. Once you have emailed it, ' +
+                  'you may close this page. Thank you for taking part in the ' +
+                  'study.',
 
-    // SONA (study-code sessions on index.html): the participant is sent
-    // back to SONA. body_sona and fail_done_sona replace body and fail_done
-    // there (the same text without "you may close this page"); sona_body
-    // and its button follow body_sona after a confirmed save (automatic
-    // after a few seconds); sona_after_download and the button appear
-    // below the email instruction once the file has been downloaded.
-    body_sona:    '<p>Your responses have been saved.</p>' +
-                  '<p>Thank you very much for taking part in this study.</p>',
-    fail_done_sona: 'The file has been downloaded. Thank you.',
-    sona_body:    '<p>You will now be returned to SONA, where your participation ' +
-                  'will be recorded. This will happen automatically in a few ' +
-                  'seconds.</p>',
+    // SONA (study-code sessions): the participant is sent back to SONA.
+    // After a confirmed save: body_sona (replaces body), sona_body, the
+    // button, and sona_progress (automatic return after a few seconds).
+    // After a failed save: fail_done_sona (replaces fail_done) once the
+    // file has been downloaded, then sona_after_download, the button and
+    // sona_progress. {PROGRESS_LINK} is sona_progress_link, linked to
+    // CONFIG.sona.progress_url (a new tab). Nothing about the reward.
+    body_sona:    '<p>Thank you very much for taking part in this study.</p>',
+    fail_done_sona: 'The file has been downloaded. Thank you for taking part ' +
+                    'in the study.',
+    sona_body:    '<p>Your responses have been saved. Please do not close this ' +
+                  'page: in a few seconds you will be returned to SONA, where ' +
+                  'your participation will be recorded. If this does not ' +
+                  'happen, please click the button below.</p>',
     sona_button:  'Return to SONA now',
+    sona_progress: 'After returning to SONA, you can check your participation ' +
+                   'record on your {PROGRESS_LINK}.',
+    sona_progress_link: 'SONA progress page',
     sona_after_download:
                   '<p>After you have emailed the file, please click the button ' +
                   'below to return to SONA, where your participation will be ' +

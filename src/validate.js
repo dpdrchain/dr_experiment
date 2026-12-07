@@ -799,6 +799,8 @@ var Validate = (function () {
        'episodes.optional_tag', 'episodes.questions_intro',
        'episodes.incomplete',
        'end.body_sona', 'end.fail_done_sona', 'end.sona_body', 'end.sona_button',
+       'end.sona_progress', 'end.sona_progress_link',
+       'id.body_sona', 'id.id_label_sona', 'id.need_contact',
        'end.sona_after_download',
        'condition.wait', 'condition.retry_title', 'condition.retry_body',
        'condition.retry_again', 'condition.retry_button'].forEach(function (k) {
@@ -1057,7 +1059,7 @@ var Validate = (function () {
   // THE DATAPIPE EXPERIMENTS AND THE SONA COMPLETION URLS (CONFIG.datapipe,
   // CONFIG.sona).
   //   - the two test experiments (test.responses, test.contact) must be
-  //     set: every dev.html session, test code and rerouted superuser uses
+  //     set: every dev.html session and test code uses
   //     them (an error);
   //   - the six real ones (pilot and main: participant, control, contact):
   //     a placeholder ("[...]" or empty) is an ERROR on index.html when
@@ -1067,7 +1069,10 @@ var Validate = (function () {
   //   - conditions: a whole number of 1 or more;
   //   - the four SONA completion URLs: a placeholder as for the IDs; a set
   //     URL (the test one may be empty) must start with https:// and end
-  //     in "survey_code=".
+  //     in "survey_code=";
+  //   - sona.progress_url: an https:// address (an error otherwise);
+  //   - sona.short_test_link_id: '' or a test study code's link_id
+  //     ('test_participant_study' or 'test_control_study'); else an error.
   // =======================================================================
   var ID_RE = /^[A-Za-z0-9]{12}$/;
   function _placeholder(v) {
@@ -1082,7 +1087,7 @@ var Validate = (function () {
     ['responses', 'contact'].forEach(function (k) {
       if (_placeholder(T[k])) {
         errors.push('CONFIG.datapipe.test.' + k + ' is empty: dev.html sessions, test codes ' +
-                    'and superuser IDs on a study link upload there.');
+                    'upload there.');
       } else if (!ID_RE.test(T[k])) {
         errors.push('CONFIG.datapipe.test.' + k + ' "' + T[k] + '" is not a DataPipe ' +
                     'experiment ID (12 letters or digits).');
@@ -1139,6 +1144,18 @@ var Validate = (function () {
       });
     });
     url('CONFIG.sona.completion_urls.test', U.test, true);
+
+    var S = cfg.sona || {};
+    if (!(typeof S.progress_url === 'string' && /^https:\/\/\S+$/.test(S.progress_url))) {
+      errors.push('CONFIG.sona.progress_url "' + S.progress_url + '" must be an https:// ' +
+                  "address (SONA's progress page).");
+    }
+    var st = S.short_test_link_id;
+    if (!(st === '' || st === undefined || st === null ||
+          /^test_(participant|control)_study$/.test(st))) {
+      errors.push('CONFIG.sona.short_test_link_id "' + st + '" must be a test study ' +
+                  "code's link_id (test_participant_study or test_control_study), or ''.");
+    }
     return { errors: errors, warnings: warnings };
   }
 
