@@ -1133,9 +1133,15 @@ var Validate = (function () {
           (strict ? ' (debug is off).' : '; on index.html with debug off this is an error.'));
         return;
       }
-      if (!/^https:\/\/[^\s]+survey_code=$/.test(v)) {
+      if (/SonaAPI\.svc|\/WebstudyCredit/i.test(v)) {
+        errors.push(name + ' "' + v + '" is SONA\'s SERVER-SIDE completion URL; use the ' +
+                    'client-side one (webstudy_credit.aspx...survey_code=).');
+      } else if (/survey_code=X+$/i.test(v)) {
+        errors.push(name + ' "' + v + '" still ends in SONA\'s placeholder (X\'s): remove ' +
+                    'them, so the URL ends in "survey_code=".');
+      } else if (!/^https:\/\/[^\s]+survey_code=$/.test(v)) {
         errors.push(name + ' "' + v + '" must start with https:// and end in "survey_code=" ' +
-                    "(SONA's client-side completion URL without the trailing XXX).");
+                    "(SONA's client-side completion URL without the trailing X's).");
       }
     }
     ['pilot', 'main'].forEach(function (phase) {

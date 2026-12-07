@@ -33,11 +33,13 @@
  *       datapipeId(). (Pavlovia has no DataPipe: its responses go to the
  *       Pavlovia project, as before, and a study code is refused there.)
  *   Platform.completionURL()   where the session returns to SONA, or null:
- *       a study code with a sona_id, DataPipe (GitHub Pages) only; the SONA
- *       completion URL of the study (CONFIG.sona.completion_urls), or for
- *       a test study code the test URL (empty: no redirect). On dev.html
- *       ONLY the short SONA test (Loader.isSonaShortTest()), always to the
- *       test URL. The sona_id is added by main.js.
+ *       a study code with a sona_id, DataPipe (GitHub Pages) only: a pilot
+ *       or main study code (index.html) to the completion URL of its SONA
+ *       study (CONFIG.sona.completion_urls); the short SONA test
+ *       (Loader.isSonaShortTest(), dev.html only) to the test URL (empty:
+ *       no redirect). Nothing else: the other test study code never
+ *       returns to SONA, on index.html or dev.html. The sona_id is added
+ *       by main.js.
  *
  *   Platform.libraries()       'bundled' | 'pavlovia'
  *       The copy actually loaded. 'pavlovia' (Pavlovia's own lib/vendors/)
@@ -114,10 +116,13 @@ var Platform = (function () {
   function completionURL() {
     if (name() !== 'github') return null;
     if (typeof Loader === 'undefined' || !Loader.isStudy() || !Loader.sonaId()) return null;
-    if (window.DEV_MODE && !Loader.isSonaShortTest()) return null;
     var u = (CONFIG.sona && CONFIG.sona.completion_urls) || {};
+    // The test completion URL: the short SONA test only.
+    if (Loader.isSonaShortTest()) return u.test ? String(u.test) : null;
+    if (window.DEV_MODE) return null;
     var r = route();
-    var url = (r === 'test') ? u.test : (u[r] && u[r][Loader.group()]);
+    if (r === 'test') return null;
+    var url = u[r] && u[r][Loader.group()];
     return url ? String(url) : null;
   }
 

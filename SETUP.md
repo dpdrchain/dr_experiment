@@ -899,9 +899,11 @@ resumes, or, once finished, sees only the completion message.
 
 - **Test study codes** (test/participant, test/control) work like the real
   ones but ask the **test** responses experiment for the slot (one counter
-  for both groups) and upload to the test experiments. Use them in a SONA
-  test study. They return to SONA only if
-  `CONFIG.sona.completion_urls.test` is set; empty, they do not redirect.
+  for both groups) and upload to the test experiments. **Only the short
+  SONA test link** (below, test/participant on dev.html) returns to SONA,
+  through `CONFIG.sona.completion_urls.test`. The other test study code
+  (`test_control_study`) **never returns to SONA**, on `index.html` or on
+  `dev.html`, even with the test URL set.
 - **dev.html** with a study code (`dev.html?code=<study code>&sona_id=1234`)
   also uses the test counter, and never returns to SONA, except the short
   SONA test link (below).
@@ -951,9 +953,14 @@ python3 tools/make_links.py --private-dir ~/dpdr_private/link_codes \
 This writes `links_private_sona_test_participant_ja_short41.csv` (one
 link) to your private folder; add `--show` to print it. Paste the link
 into the SONA **test** study's Study URL field, and that study's
-client-side completion URL (without the trailing `XXX`) into
+client-side completion URL (without the trailing X's) into
 `CONFIG.sona.completion_urls.test`. `make_links.py` refuses any other code
-for this option.
+for this option. It is set now, for the SONA test study (`experiment_id`
+427):
+
+```js
+test: 'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=427&credit_token=4a8b455400954c56a9afad808234ab24&survey_code=',
+```
 
 ### Setting it up
 
@@ -992,16 +999,30 @@ for this option.
    URL** field. For a SONA test study, add `--phase test`
    (`links_private_sona_test_ja.csv`). Add `--show` to print them.
 4. **The completion URLs.** In each SONA study, the Study Information page
-   shows two "Completion URLs": copy the **client-side** one, remove the
-   trailing `XXX` so it ends in `survey_code=`, and paste it into
-   `config.js`:
+   shows two "Completion URLs": copy the **client-side** one
+   (`…/webstudy_credit.aspx?experiment_id=…&credit_token=…&survey_code=XXXX`),
+   remove the trailing X's so it ends in `survey_code=`, and paste it into
+   `config.js`. Never use the **server-side** one
+   (`…/services/SonaAPI.svc/WebstudyCredit…`); `validate.js` refuses it.
+
+   - **Each SONA study has its own completion URL**: its own
+     `experiment_id` and `credit_token`. Changing a study's Study URL in
+     SONA does **not** change its completion URL.
+   - **The four real ones must each be copied from their own SONA study**
+     (pilot/participants, pilot/controls, main/participants,
+     main/controls) before recruiting; never reuse the test study's.
+   - **They are public by design** (SONA's client-side method: the browser
+     must see the URL to go there), so after data collection, **check that
+     every participant SONA marks as completed has a data file**, matched
+     by `sona_id`.
+
 
    ```js
    sona: {
      completion_urls: {
        pilot: { participant: '…survey_code=', control: '…survey_code=' },
        main:  { participant: '…survey_code=', control: '…survey_code=' },
-       test:  '',      // a SONA test study's URL, or empty: no return
+       test:  '…survey_code=',   // the SONA test study: the short SONA test only
      },
      redirect_delay_ms: 5000,
    },
@@ -1010,7 +1031,8 @@ for this option.
 5. Set `debug: false` before recruiting. `validate.js` then refuses to
    start while any real DataPipe ID or completion URL is a placeholder, a
    real ID equals a test ID or another real ID, or a URL does not start
-   with `https://` and end in `survey_code=`.
+   with `https://` and end in `survey_code=` (a URL still ending in X's,
+   or the server-side URL, is an error at any time).
 
 ---
 

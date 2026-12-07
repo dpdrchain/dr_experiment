@@ -111,8 +111,9 @@ switched off on DataPipe, or Pavlovia not Running / out of credits), the
 final screen offers the participant a button to download the CSV and email
 it to you, so that session is not lost.
 
-**Returning to SONA** (study-code sessions on `index.html`, and the short
-SONA test link on `dev.html`). Only after DataPipe has confirmed that the
+**Returning to SONA** (pilot and main study-code sessions on `index.html`,
+and the short SONA test link on `dev.html`; never the other test study
+code). Only after DataPipe has confirmed that the
 responses were saved, the final screen asks the participant not to close
 the page, says that they will be returned to SONA, and does so after 5
 seconds (a button does it at once), to the SONA study's completion URL

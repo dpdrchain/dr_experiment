@@ -147,15 +147,20 @@ var CONFIG = {
   // added as ?sona_id= (SETUP.md, "Recruiting through SONA").
   //
   // completion_urls: SONA's CLIENT-SIDE completion URL of each SONA study
-  // (Study Information page, "Completion URLs"), with the trailing XXX
+  // (Study Information page, "Completion URLs"), with the trailing X's
   // removed, so it ends in "survey_code=". After DataPipe has confirmed
   // that the responses were saved, the participant is sent to this URL
   // with their sona_id added. index.html only; never from dev.html.
   //
-  //   test: the completion URL of a SONA TEST study, for the test study
-  //         codes on index.html and the short SONA test link on dev.html
-  //         (short_test_link_id, below). Empty: those sessions do not
-  //         redirect.
+  //   test: the completion URL of the SONA TEST study, used ONLY by the
+  //         short SONA test link on dev.html (short_test_link_id, below).
+  //         No other code returns to it: the other test study code never
+  //         returns to SONA, on index.html or dev.html. Empty: no redirect.
+  //
+  // Each SONA study has its OWN completion URL (its experiment_id and
+  // credit_token); changing a study's Study URL in SONA does not change
+  // it. These URLs are public by design (SONA's client-side method).
+  // Never put SONA's server-side URL (SonaAPI.svc/WebstudyCredit) here.
   //
   // >>> The four real URLs are placeholders: validate.js refuses a
   // placeholder when debug is off, and any URL that is not https:// or
@@ -174,7 +179,8 @@ var CONFIG = {
         participant: '[MAIN PARTICIPANT COMPLETION URL]',
         control:     '[MAIN CONTROL COMPLETION URL]',
       },
-      test: '',
+      // SONA test study (experiment_id 427), for the short SONA test only.
+      test: 'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=427&credit_token=4a8b455400954c56a9afad808234ab24&survey_code=',
     },
     redirect_delay_ms: 5000,
 

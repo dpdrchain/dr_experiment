@@ -8,7 +8,9 @@
  *
  * Serves the repository on http://localhost with config.js changed for the
  * test only: platform 'github', made-up IDs for the six real DataPipe
- * experiments, made-up SONA completion URLs, and short timings (fixation,
+ * experiments, made-up completion URLs for the four real SONA studies (the
+ * TEST completion URL is the one in config.js, the SONA test study, or
+ * empty where a check says so), and short timings (fixation,
  * blank, feedback, rest) so a whole session takes about a minute.
  * Temporary link codes (individual and study codes) are made with
  * tools/make_link_codes.py in the system's temporary folder, never in the
@@ -21,8 +23,9 @@
  * and served in place of unpkg.com; its requests to pipe.jspsych.org are
  * answered here: /api/condition/ by a counter per experiment (0, 1, 2, ...
  * as DataPipe does), /api/data/ by "Success" after 1.5 s (or an error,
- * when a test says so). SONA's completion URLs are answered by a stand-in
- * page, and every visit is recorded with its time.
+ * when a test says so). SONA's completion URLs (bs-hokudai.sona-systems.com
+ * included) are answered here by a stand-in page, and every visit is
+ * recorded with its time: nothing reaches SONA.
  *
  * Checks:
  *   1. main participant study code, EN, a whole session: no condition
@@ -48,8 +51,9 @@
  *   5. a real (main) study link: the ID field cannot be changed, so a
  *      superuser ID cannot be typed; the real counter and experiments; no
  *      rerouted_to_test column.
- *   6. a test study code (test completion URL empty): the TEST counter and
- *      experiments, no return to SONA.
+ *   6. the other test study code (test_control_study) on index.html, with
+ *      the test completion URL set: the TEST counter and experiments, and
+ *      never a return to SONA.
  *   7. dev.html with a study code: the TEST counter; no return to SONA.
  *   8. an individual test code with a sona_id, a whole session: sona_id
  *      ignored (not recorded), slot from the code, no condition request,
@@ -61,10 +65,13 @@
  *      refused on index.html and on dev.html without preset=short; on
  *      dev.html with preset=short&n=3 a whole short session: the ID locked
  *      to the sona_id, the TEST counter, the test experiments only (is_dev,
- *      is_test), and the return to the TEST completion URL when it is set,
- *      none when it is empty.
+ *      is_test), and the return to the TEST completion URL (config.js:
+ *      ...webstudy_credit.aspx?experiment_id=427&credit_token=...&
+ *      survey_code=<sona_id>), shown in the debug box, when it is set; none
+ *      when it is empty.
  *  12. The other test study code (test_control_study) on dev.html with
- *      preset=short: as before, a short session with no return to SONA.
+ *      preset=short, the test completion URL set: a short session with no
+ *      return to SONA.
  *
  * In 1 and 2 also: the ID screen of a SONA session (the ID filled in with
  * the sona_id and read-only, name and email both required), and the final
@@ -121,10 +128,18 @@ const IDS = {
 };
 const SONA = 'https://sona.example.test/webstudy_credit.aspx?experiment_id=';
 const PROGRESS = 'https://bs-hokudai.sona-systems.com/progress.aspx';
+// The test completion URL is the real one in config.js (the SONA test
+// study, experiment_id 427); its host is intercepted like the others.
+const REAL_TEST_URL = (() => {
+  const m = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8').match(/^\s*test: '(https:[^']*)',\s*$/m);
+  if (!m) throw new Error('config.js: sona.completion_urls.test is not set');
+  return m[1];
+})();
+const SONA_HOSTS = ['https://sona.example.test/', 'https://bs-hokudai.sona-systems.com/'];
 const URLS = {
   pilot: { participant: SONA + '11&credit_token=pp&survey_code=', control: SONA + '12&credit_token=pc&survey_code=' },
   main:  { participant: SONA + '21&credit_token=mp&survey_code=', control: SONA + '22&credit_token=mc&survey_code=' },
-  test:  SONA + '99&credit_token=tt&survey_code=',
+  test:  REAL_TEST_URL,
 };
 function configText(opts) {
   let c = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
@@ -138,7 +153,8 @@ function configText(opts) {
       sub(new RegExp(`'\\[${ph.toUpperCase()} ${g.toUpperCase()} COMPLETION URL\\]'`), `'${URLS[ph][g]}'`);
     }
   }
-  sub(/      test: '',\n/, `      test: '${opts.testUrl ? URLS.test : ''}',\n`);
+  // The real test URL as in config.js, or (testUrl: false) empty.
+  if (opts.testUrl === false) sub(/^      test: 'https:[^']*',\n/m, `      test: '',\n`);
   sub(/fixation_ms: 500/, 'fixation_ms: 1');
   sub(/blank_ms:    250/, 'blank_ms:    1');
   sub(/practice_feedback_ms: 900/, 'practice_feedback_ms: 1');
@@ -389,7 +405,7 @@ async function rows(page) {
         }
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: 'Success' }) });
       }
-      if (u.startsWith('https://sona.example.test/')) {
+      if (SONA_HOSTS.some((h) => u.startsWith(h))) {
         pipe.sona.push({ url: u, at: Date.now() });
         return route.fulfill({ contentType: 'text/html', body: '<html><body><h1 id="sona">SONA</h1></body></html>' });
       }
@@ -610,7 +626,7 @@ async function rows(page) {
       pipe.counters = {};
       pipe.start[IDS.main.participant] = 0;
       const ctx = await context();
-      const page = await open(ctx, `index.html?code=${C.main_participant_study}&sona_id=555&lang=en`, { testUrl: true });
+      const page = await open(ctx, `index.html?code=${C.main_participant_study}&sona_id=555&lang=en`);
       await autopilot(page, {
         id: SUPER,                       // tried; the field is read-only
         stopAt: (s) => s.block === 'setup' || s.step === 'setup',
@@ -636,7 +652,7 @@ async function rows(page) {
     }
 
     // -----------------------------------------------------------------------
-    console.log('\n6. A test study code (no test completion URL)');
+    console.log('\n6. The other test study code on index.html (test completion URL set): never returns to SONA');
     {
       pipe.reset();
       const ctx = await context();
@@ -644,7 +660,7 @@ async function rows(page) {
       await autopilot(page, { id: 'R_abcDEF123ghi456', stopAt: (s) => s.block === 'setup' || s.step === 'setup' });
       const r = await rows(page);
       const t = await page.evaluate(() => [Platform.datapipeId(), Platform.contactDatapipeId(), Platform.completionURL()]);
-      check('the condition from the TEST responses experiment; test experiments; no return to SONA',
+      check('the condition from the TEST responses experiment; test experiments; no return to SONA (completionURL null although the test URL is set)',
             pipe.conditionLog.length === 1 && pipe.conditionLog[0].id === IDS.test.responses &&
             t[0] === IDS.test.responses && t[1] === IDS.test.contact && t[2] === null &&
             last(r).slot_source === 'datapipe' && last(r).is_test === true,
@@ -657,7 +673,7 @@ async function rows(page) {
     {
       pipe.reset();
       const ctx = await context();
-      const page = await open(ctx, `dev.html?code=${C.main_control_study}&sona_id=888&lang=en`, { testUrl: true });
+      const page = await open(ctx, `dev.html?code=${C.main_control_study}&sona_id=888&lang=en`);
       await page.waitForSelector('#dev-run-custom');
       await page.evaluate(() => {
         document.querySelectorAll('.dev-switches input').forEach((b) => {
@@ -685,7 +701,7 @@ async function rows(page) {
     {
       pipe.reset();
       const ctx = await context();
-      const page = await open(ctx, `index.html?code=${C.test_participant_001}&sona_id=4242&lang=en`, { testUrl: true });
+      const page = await open(ctx, `index.html?code=${C.test_participant_001}&sona_id=4242&lang=en`);
       let idScreen = null;
       await autopilot(page, {
         id: 'R_abcDEF123ghi456',
@@ -765,7 +781,7 @@ async function rows(page) {
     {
       pipe.reset();
       let ctx = await context();
-      let page = await open(ctx, `index.html?code=${C.test_participant_study}&sona_id=TEST01&lang=ja`, { testUrl: true });
+      let page = await open(ctx, `index.html?code=${C.test_participant_study}&sona_id=TEST01&lang=ja`);
       await sleep(1500);
       let s = await state(page);
       const why = await page.evaluate(() => document.body.innerText);
@@ -773,7 +789,7 @@ async function rows(page) {
             s && s.block === 'link_invalid' && /only for the short SONA test/.test(why) && !pipe.conditionLog.length,
             JSON.stringify(s) + ' ' + why.slice(0, 200));
       await page.close();
-      page = await open(ctx, `dev.html?code=${C.test_participant_study}&sona_id=TEST01&lang=ja`, { testUrl: true });
+      page = await open(ctx, `dev.html?code=${C.test_participant_study}&sona_id=TEST01&lang=ja`);
       await sleep(1500);
       const txt = await page.evaluate(() => document.body.innerText);
       check('on dev.html without preset=short: refused, nothing started',
@@ -786,7 +802,7 @@ async function rows(page) {
         ctx = await context();
         const sid = withUrl ? 'TEST01' : 'TEST02';
         page = await open(ctx, `dev.html?code=${C.test_participant_study}&sona_id=${sid}&lang=ja&preset=short&n=3`,
-                          { testUrl: withUrl });
+                          { testUrl: withUrl ? undefined : false });
         const tag = `dev.html preset=short n=3, test completion URL ${withUrl ? 'set' : 'empty'}`;
         await autopilot(page, {
           on: async (pg, st, isNew) => {
@@ -811,9 +827,13 @@ async function rows(page) {
               JSON.stringify(files));
         if (withUrl) {
           await sonaEndScreen(page, 'ja', tag);
+          const dbg = await page.evaluate(() => { const d = document.querySelector('.end-card .debug-box'); return d ? d.innerText : ''; });
+          check(`${tag}: the debug box shows the return URL (the test completion URL + ${sid}), not "none (no redirect)"`,
+                dbg.includes('return to ' + URLS.test + sid) && !/none \(no redirect\)/.test(dbg), dbg.slice(0, 600));
           await sleep(7000);
-          check(`${tag}: returned to the TEST completion URL + ${sid}, after DataPipe confirmed, about 5 s after the final screen`,
+          check(`${tag}: returned to .../webstudy_credit.aspx?experiment_id=427&credit_token=...&survey_code=${sid}, after DataPipe confirmed, about 5 s after the final screen`,
                 pipe.sona.length === 1 && pipe.sona[0].url === URLS.test + sid &&
+                new RegExp('^https://bs-hokudai\\.sona-systems\\.com/webstudy_credit\\.aspx\\?experiment_id=427&credit_token=[0-9a-f]{32}&survey_code=' + sid + '$').test(pipe.sona[0].url) &&
                 pipe.sona[0].at >= pipe.dataLog.find((d) => !/_contact_/.test(d.filename)).answeredAt &&
                 pipe.sona[0].at - endAt >= 4000 && pipe.sona[0].at - endAt <= 6500, JSON.stringify(pipe.sona));
         } else {
@@ -832,7 +852,7 @@ async function rows(page) {
     {
       pipe.reset();
       const ctx = await context();
-      const page = await open(ctx, `dev.html?code=${C.test_control_study}&sona_id=999&lang=en&preset=short&n=1`, { testUrl: true });
+      const page = await open(ctx, `dev.html?code=${C.test_control_study}&sona_id=999&lang=en&preset=short&n=1`);
       await autopilot(page, {});
       const t = await page.evaluate(() => [Platform.completionURL(), !!document.getElementById('end-sona'), Loader.isSonaShortTest()]);
       await sleep(7000);
