@@ -120,8 +120,9 @@ function configText(opts) {
   sub(/practice_feedback_ms: 900/, 'practice_feedback_ms: 1');
   sub(/first_feedback_ms: 3000/, 'first_feedback_ms: 1');
   sub(/rest_ms: 60000/, 'rest_ms: 300');
-  // The notification address (intercepted), or (notify: false) empty.
-  if (opts.notify !== false) sub(/^    url: '',\n/m, `    url: '${NOTIFY_URL}',\n`);
+  // The notification address (intercepted), or (notify: false) empty,
+  // whatever config.js holds.
+  sub(/^  notify: \{\n    url: '[^']*',\n/m, `  notify: {\n    url: '${opts.notify !== false ? NOTIFY_URL : ''}',\n`);
   return c;
 }
 
