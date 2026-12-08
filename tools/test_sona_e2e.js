@@ -579,8 +579,11 @@ async function rows(page) {
         id: 'R_abcDEF123ghi456',
         stopAt: (s) => s.block === 'setup' || s.step === 'setup',
         on: async (pg, s, isNew) => {
-          if (isNew && s.block === 'condition_retry') {
-            retries.push(await pg.evaluate(() => document.body.innerText));
+          // Every distinct "try again" screen (the two can follow each other
+          // too fast for the state to change in between).
+          if (s.block === 'condition_retry') {
+            const t = await pg.evaluate(() => document.body.innerText);
+            if (!retries.includes(t)) retries.push(t);
           }
           return null;
         },

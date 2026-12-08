@@ -123,6 +123,12 @@ there is no automatic return: the button (and the same line) appear below
 the email instruction once the file has been downloaded. Nothing is
 written to the data by the return itself.
 
+**Save notifications** (`CONFIG.notify.url`, SETUP §6b). When set, each
+session also sends one short message (`saved`, `received` or
+`save_failed`) to a log sheet and an email. It writes nothing to the data
+and carries no personal data: its `data_filename_masked` is the file name
+above with the `sona_id` or participant ID replaced by `*****`.
+
 Name and email, if given, are **not** in this file on GitHub Pages
 (`contact_storage = datapipe`). They go to a separate file in a separate
 DataPipe experiment, uploaded as soon as they are entered — see §15. **On

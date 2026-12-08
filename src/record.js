@@ -398,9 +398,10 @@ var Record = (function () {
   // no link code (dev.html ?group= and ?slot=). The SONA ID for a
   // study-code (SONA) session, else the participant ID.
   function sessionFilename(participantId) {
-    var set = Loader.stimulusSet();
-    return _namePrefix() + (Loader.sonaId() || participantId) + '_' + set + '_' +
-           sessionStamp() + '.csv';
+    return _fileName(Loader.sonaId() || participantId);
+  }
+  function _fileName(identifier) {
+    return _namePrefix() + identifier + '_' + Loader.stimulusSet() + '_' + sessionStamp() + '.csv';
   }
 
   // The contact file: <phase>_<group>_contact_<sona_id or participant
@@ -423,7 +424,14 @@ var Record = (function () {
   // _resumed<n> (n = the segment), so DataPipe never refuses it as a
   // duplicate. Recorded as data_filename.
   function dataFilename(participantId) {
-    var base = sessionFilename(participantId || 'NOID');
+    return _resumedName(sessionFilename(participantId || 'NOID'));
+  }
+  // The same name with the participant identifier (sona_id or participant
+  // ID) replaced by "*****": for the save notification (notify.js).
+  function maskedDataFilename() {
+    return _resumedName(_fileName('*****'));
+  }
+  function _resumedName(base) {
     if (typeof Progress !== 'undefined' && Progress.resumeKind() === 'save') {
       base = base.replace(/\.csv$/, '_resumed' + Progress.segment() + '.csv');
     }
@@ -465,6 +473,7 @@ var Record = (function () {
     contactFilename:   contactFilename,
     devPrefix:         devPrefix,
     dataFilename:      dataFilename,
+    maskedDataFilename: maskedDataFilename,
     state:             state,
     restore:           restore,
     sessionStamp:      sessionStamp,

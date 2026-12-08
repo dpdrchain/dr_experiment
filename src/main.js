@@ -61,7 +61,7 @@
           initJsPsych, jsPsychHtmlKeyboardResponse, jsPsychSurveyText,
           jsPsychCallFunction, jsPsychFullscreen, jsPsychPreload,
           jsPsychHtmlButtonResponse, jsPsychSurveyLikert, jsPsychSurveyHtmlForm,
-          jsPsychPipe, jsPsychPavlovia */
+          jsPsychPipe, jsPsychPavlovia, Notify */
 
 // NOTE: there is deliberately no on_finish here. The completion screen
 // waits for the participant to close the page, so the timeline never
@@ -343,6 +343,11 @@ function _buildSaveNodes() {
         UPLOAD_RESULT.attempted = true;
         UPLOAD_RESULT.status    = ParticipantID.pipeStatus(data.result);
         UPLOAD_RESULT.success   = (UPLOAD_RESULT.status !== 'failed');
+        // The notification (notify.js, fire and forget): 'saved' the moment
+        // DataPipe confirms, 'received' when it will upload to Zenodo later.
+        // A failure is notified when the download screen is shown.
+        if (UPLOAD_RESULT.status === 'saved') Notify.send('saved');
+        else if (UPLOAD_RESULT.status === 'queued') Notify.send('received');
         try {
           UPLOAD_RESULT.detail = JSON.stringify(data);
         } catch (e) {
@@ -382,6 +387,8 @@ function _buildSaveNodes() {
         UPLOAD_RESULT.attempted = true;
         UPLOAD_RESULT.success   = true;
         UPLOAD_RESULT.status    = PAVLOVIA.pilot ? 'pilot' : 'pavlovia';
+        // The notification (not in pilot mode: nothing is stored there).
+        if (!PAVLOVIA.pilot) Notify.send('saved');
         console.log(PAVLOVIA.pilot
           ? '[Pavlovia] Pilot run: the CSV was downloaded to this computer, ' +
             'not stored on Pavlovia.'
@@ -557,6 +564,9 @@ function _buildCompletionNode() {
       var platform = Platform.name();
       var failed = (platform !== 'local') &&
                    !(UPLOAD_RESULT.attempted && UPLOAD_RESULT.success);
+      // The save-failure notification (notify.js, fire and forget), as the
+      // download screen is shown.
+      if (failed) Notify.send('save_failed');
       Progress.complete({ linkId: Loader.completionKey(), linkPhase: Loader.linkPhase(),
                           pid: ParticipantID.get(), superuser: ParticipantID.isSuperuser() },
                         failed ? 'failed' : 'saved');

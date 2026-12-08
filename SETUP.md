@@ -567,6 +567,15 @@ address as `--base-url` (§7).
   the sentence about the fixation cross (once, on the screen before part 1's
   practice, in both languages and both groups, and in the short test link),
   and that both practice introductions fit 1056 x 666 without scrolling.
+- `NODE_PATH=~/.cache/dpdr-test/node_modules node tools/test_notify_e2e.js`:
+  the save notifications (§6b): one beacon per event with exactly the
+  listed fields and the masked file name, no personal data, none when the
+  URL is empty, nothing changed when the beacon fails, none again after a
+  reload. Nothing is sent (intercepted).
+- `node tools/notify/test_apps_script.js`: the Apps Script
+  (`tools/notify/apps_script.gs`) in Node, with Google's services replaced
+  by stand-ins: which messages it accepts, the rows, the emails, the daily
+  cap.
 - `NODE_PATH=~/.cache/dpdr-test/node_modules node tools/test_sona_e2e.js`:
   SONA (§6a): study codes, the slot from DataPipe's condition counter after
   the ID screen, resuming with the same slot, the "try again" screen,
@@ -1033,6 +1042,58 @@ test: 'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=42
    real ID equals a test ID or another real ID, or a URL does not start
    with `https://` and end in `survey_code=` (a URL still ending in X's,
    or the server-side URL, is an error at any time).
+
+---
+
+## 6b. Save notifications
+
+Neither DataPipe nor Zenodo tells you when a session's data have been
+saved. With **`CONFIG.notify.url`** set (in `config.js`), each session
+sends **one short message** to a Google Apps Script web app run from
+**dpdr.chain@gmail.com**, which adds a row to a log sheet and sends a short
+email. Setting it up, step by step: **`tools/notify/README.md`**.
+
+- **When:**
+  - `saved` the moment DataPipe confirms the upload (the same moment the
+    return to SONA is allowed);
+  - `received` when DataPipe has received the file but will upload it to
+    Zenodo later. The session counts as saved and the SONA return still
+    happens, but **check that file on Zenodo later**;
+  - `save_failed` when the download-and-email screen is shown.
+
+  At most one of each per session, never again after a reload. On
+  Pavlovia, `saved` or `save_failed` after Pavlovia's own save (nothing in
+  Pavlovia's pilot mode); nothing on localhost.
+- **Subjects:** `Saved: main / participant / slot 7`,
+  `Received (Zenodo pending): …`, `Save failed: …`, with `[TEST] ` in
+  front for test codes and `dev.html` (`dev` instead of the phase when a
+  `dev.html` session has no code).
+- **No personal data.** The message carries only the event, phase, group,
+  slot, slot source, experiment version, package, `is_test`, `is_dev`, the
+  session start, the event time, the duration, and the **masked** file name
+  (`main_participant_*****_v5c_180_2026-12-08T14-32-05.csv`: the SONA ID
+  or participant ID replaced by `*****`). The time stamp, phase and group
+  identify the file on Zenodo. No name, email, ID, SONA ID, link code or
+  answers.
+- **Fire and forget.** It is sent with the browser's `sendBeacon`, which
+  delivers it even when the page then goes to SONA or is closed. It never
+  delays or changes the end screen, the return to SONA or anything else;
+  if the browser cannot send it, nothing happens. Empty `url`:
+  notifications off, and nothing else changes (`validate.js` warns;
+  a `url` that is not `https://script.google.com/macros/s/<id>/exec` is an
+  error).
+- **The URL is public** in the experiment's code, so anyone could post to
+  it. The script accepts only messages with exactly the expected fields
+  and values, and stops emailing (but keeps logging) after 80 emails a day.
+- **A missing notification does not mean missing data** (a closed laptop,
+  a network drop, the daily cap), and a row could in theory be faked. So
+  regularly (e.g. weekly) compare these three with each other:
+  - SONA's completions;
+  - the log sheet;
+  - the DataPipe dashboard's "Completed sessions" count.
+
+  After data collection, check that every participant SONA marks as
+  completed has a data file, matched by `sona_id` (§6a).
 
 ---
 

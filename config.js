@@ -142,6 +142,20 @@ var CONFIG = {
   },
 
   // -----------------------------------------------------------------------
+  // Save notifications (src/notify.js, tools/notify/). When `url` is set,
+  // each session sends ONE short message when its responses are saved
+  // ('saved'), received by DataPipe for a later Zenodo upload
+  // ('received'), or not saved ('save_failed'); a Google Apps Script web
+  // app logs it in a sheet and emails it. No personal data (the file name
+  // is masked). Fire and forget: nothing else changes, and an empty url
+  // turns it off. The url is public in the experiment's code.
+  //   url: 'https://script.google.com/macros/s/<deployment id>/exec'
+  // -----------------------------------------------------------------------
+  notify: {
+    url: '',
+  },
+
+  // -----------------------------------------------------------------------
   // SONA. Participants are recruited through SONA: every participant of a
   // SONA study opens the same study link, with their SONA survey code
   // added as ?sona_id= (SETUP.md, "Recruiting through SONA").

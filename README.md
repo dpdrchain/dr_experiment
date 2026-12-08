@@ -324,6 +324,10 @@ tools/test_dev_short_e2e.js     browser test of the short test link and the full
 tools/test_layout_e2e.js        browser check of the consent buttons and of long episode names
 tools/test_fixation_line_e2e.js  browser check of the fixation-cross sentence and the practice introductions' fit
 tools/test_sona_e2e.js          browser test of SONA: study codes, the slot from DataPipe, uploads, the return to SONA
+tools/test_notify_e2e.js        browser test of the save notifications (src/notify.js)
+tools/notify/apps_script.gs     the Google Apps Script that logs and emails the save notifications
+tools/notify/README.md          how to set it up (step by step), and how to test it
+tools/notify/test_apps_script.js  the Apps Script's checks, run in Node
 data/links/codes.json   the PUBLIC link-code file (one encrypted entry per code; no
                         codes, nothing about people). Added by the researcher after
                         running make_link_codes.py; index.html needs it
@@ -339,6 +343,7 @@ src/
   main.js               session order, link gate (invalid / could not be checked), save
   link-code.js          opens a link code against data/links/codes.json (Web Crypto)
   fullscreen-guard.js   the "Please return to full screen" overlay, and the exit records
+  notify.js             the save notifications (CONFIG.notify.url): one beacon per event
   loader.js             the package and the link: ?code= and ?lang= (dev.html: also
                         group, slot, idate, set)
   validate.js           preflight checks against design.json (also run by tools/check_package.js)
@@ -434,6 +439,7 @@ In `config.js`:
 | `datapipe.test` | the two test experiments (`responses` `VoYGtg5yKGr2`, `contact` `T8mzFmXrMcjw`): every dev.html session and test codes. Never the real experiments |
 | `sona.completion_urls` | SONA's client-side completion URL of each of the four SONA studies, ending in `survey_code=` (placeholders for now), and `test`: the SONA test study's (set: `experiment_id` 427), used **only** by the short SONA test link; no other code returns to it. Each study has its own URL (its `experiment_id` and `credit_token`), public by design. `SETUP.md` §6a |
 | `sona.redirect_delay_ms` | how long the final screen waits before returning to SONA after a confirmed save (5 000) |
+| `notify.url` | the save notifications' Apps Script web app (`https://script.google.com/macros/s/<id>/exec`); empty = off. One short message per session when it is saved, received for a later Zenodo upload, or not saved: a row in a log sheet and an email, no personal data. `SETUP.md` §6b, `tools/notify/README.md` |
 | `sona.progress_url` | SONA's progress page, linked (new tab) below the "Return to SONA" button for checking the record afterwards; never used for the return itself |
 | `sona.short_test_link_id` | the ONE study code that runs the short SONA test on dev.html (`test_participant_study`); refused on index.html. `SETUP.md` §6a |
 | `participant.contact_storage` | `'auto'` (default: in the response file on Pavlovia, separate DataPipe file elsewhere), `'datapipe'` or `'results_file'` |

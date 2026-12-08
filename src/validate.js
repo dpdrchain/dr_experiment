@@ -1074,6 +1074,24 @@ var Validate = (function () {
   //   - sona.short_test_link_id: '' or a test study code's link_id
   //     ('test_participant_study' or 'test_control_study'); else an error.
   // =======================================================================
+  // =======================================================================
+  // THE SAVE NOTIFICATIONS (CONFIG.notify.url, src/notify.js): empty is a
+  // warning (notifications off); set, it must be an Apps Script web app
+  // address, https://script.google.com/macros/s/<id>/exec (an error
+  // otherwise).
+  // =======================================================================
+  function checkNotify(cfg) {
+    var errors = [], warnings = [];
+    var u = cfg.notify && cfg.notify.url;
+    if (!u) {
+      warnings.push('CONFIG.notify.url is empty: no save notifications (tools/notify/README.md).');
+    } else if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(String(u))) {
+      errors.push('CONFIG.notify.url "' + u + '" must be an Apps Script web app address: ' +
+                  'https://script.google.com/macros/s/<id>/exec');
+    }
+    return { errors: errors, warnings: warnings };
+  }
+
   var ID_RE = /^[A-Za-z0-9]{12}$/;
   function _placeholder(v) {
     return typeof v !== 'string' || !v.trim() || /^\[.*\]$/.test(v.trim());
@@ -1220,6 +1238,7 @@ var Validate = (function () {
     }
     _checkPlatform(P, errors, warnings);
     add(checkDataPipe(CONFIG, { devMode: !!window.DEV_MODE }));
+    add(checkNotify(CONFIG));
 
     // --- Summary ---------------------------------------------------------
     // (The practice values throw when design.json lacks them; that is
@@ -1375,6 +1394,7 @@ var Validate = (function () {
     checkConfig:  checkConfig,
     checkLinkCodes: checkLinkCodes,
     checkDataPipe: checkDataPipe,
+    checkNotify:   checkNotify,
     checkImageNames: checkImageNames,
   };
 })();
