@@ -152,7 +152,7 @@ var CONFIG = {
   //   url: 'https://script.google.com/macros/s/<deployment id>/exec'
   // -----------------------------------------------------------------------
   notify: {
-    url: '',
+    url: 'https://script.google.com/macros/s/AKfycbxTDTOUgHgsbSJxWcCKxHQkuTzhPtRXTqucH4czIRRjCd-CGP0v8S2RFEqdwtlI7G2s4w/exec',
   },
 
   // -----------------------------------------------------------------------
