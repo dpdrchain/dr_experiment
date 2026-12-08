@@ -9,6 +9,9 @@
  *   1. appends one row to the log sheet (the time it arrived, every field,
  *      and whether the email went out), and
  *   2. sends one short email.
+ * The message's times are UTC (as in the data files). The email and the
+ * sheet show session_start_time and the event's time in Japan time
+ * (yyyy-MM-dd HH:mm:ss); the file name's stamp is the same Japan time.
  * Anything else is ignored: no row, no email.
  *
  * NO PRIVATE VALUES IN THIS FILE. They are Script Properties (Project
@@ -42,8 +45,12 @@ var NOTIFY = {
   SHEET_NAME: 'log',
   HEADER: ['received_jst', 'event', 'phase', 'group', 'slot', 'slot_source',
            'experiment_version', 'stimulus_set', 'is_test', 'is_dev',
-           'session_start_time', 'event_time', 'session_duration_s',
+           'session_start_jst', 'event_time_jst', 'session_duration_s',
            'data_filename_masked', 'email'],
+  // Header cells written by the first version (UTC values), renamed in
+  // place the next time a row is added: { column number: [old, new] }.
+  OLD_HEADER: { 11: ['session_start_time', 'session_start_jst'],
+                12: ['event_time', 'event_time_jst'] },
   TZ: 'Asia/Tokyo',
   DEFAULT_CAP: 80,
   MAX_BODY: 4000,
@@ -104,9 +111,18 @@ function subjectFor(m) {
   return test + NOTIFY.LABELS[m.event] + ': ' + (m.phase || 'dev') + ' / ' + m.group +
          ' / slot ' + m.slot;
 }
+// A UTC ISO time from the message, in Japan time: 'yyyy-MM-dd HH:mm:ss'.
+function toJst(iso) {
+  return Utilities.formatDate(new Date(iso), NOTIFY.TZ, 'yyyy-MM-dd HH:mm:ss');
+}
+
 function bodyFor(m) {
   var lines = [subjectFor(m), ''];
-  Object.keys(m).forEach(function (k) { lines.push(k + ': ' + m[k]); });
+  var timeKey = NOTIFY.EVENTS[m.event];
+  Object.keys(m).forEach(function (k) {
+    var v = (k === 'session_start_time' || k === timeKey) ? toJst(m[k]) + ' JST' : m[k];
+    lines.push(k + ': ' + v);
+  });
   if (m.event === 'received') {
     lines.push('', 'DataPipe received the file and will upload it to Zenodo later: ' +
                'check it on Zenodo.');
@@ -165,11 +181,12 @@ function handle(text) {
     var ss = SpreadsheetApp.openById(sheetId);
     var sheet = ss.getSheetByName(NOTIFY.SHEET_NAME) || ss.insertSheet(NOTIFY.SHEET_NAME);
     if (sheet.getLastRow() === 0) sheet.appendRow(NOTIFY.HEADER);
+    else _renameOldHeader(sheet);
     var timeKey = NOTIFY.EVENTS[m.event];
     sheet.appendRow([Utilities.formatDate(now, NOTIFY.TZ, 'yyyy-MM-dd HH:mm:ss'),
                      m.event, m.phase === null ? '' : m.phase, m.group, m.slot,
                      m.slot_source, m.experiment_version, m.stimulus_set, m.is_test,
-                     m.is_dev, m.session_start_time, m[timeKey], m.session_duration_s,
+                     m.is_dev, toJst(m.session_start_time), toJst(m[timeKey]), m.session_duration_s,
                      m.data_filename_masked, emailed]);
     return 'ok';
   } finally {
@@ -178,6 +195,17 @@ function handle(text) {
 }
 
 // Keeps only today's email count.
+// Renames the first version's header cells (UTC columns) to the Japan-time
+// names. Only those cells, and only if they still have the old name.
+function _renameOldHeader(sheet) {
+  Object.keys(NOTIFY.OLD_HEADER).forEach(function (col) {
+    var cell = sheet.getRange(1, Number(col));
+    if (String(cell.getValue()) === NOTIFY.OLD_HEADER[col][0]) {
+      cell.setValue(NOTIFY.OLD_HEADER[col][1]);
+    }
+  });
+}
+
 function _forgetOldDays(props, keep) {
   var all = props.getProperties();
   Object.keys(all).forEach(function (k) {

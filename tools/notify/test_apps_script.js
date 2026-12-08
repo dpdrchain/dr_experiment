@@ -13,7 +13,10 @@
  *     extra or wrongly valued field, a mismatched file name, phase null
  *     outside dev, malformed JSON or a too-long body is ignored;
  *   - doPost: a valid message appends one row (header first) and sends one
- *     email with the right subject; an invalid one does neither and says
+ *     email with the right subject; session_start_time and the event's time
+ *     are shown in Japan time in the email and the row; a sheet with the
+ *     first version's header gets its two time cells renamed (nothing else
+ *     changed); an invalid one does neither and says
  *     "ignored"; no private values set: "not configured";
  *   - the daily cap: after DAILY_CAP emails in one day, rows are still
  *     added with "skipped (daily cap)"; a mail error is logged in the row;
@@ -36,6 +39,10 @@ function sandbox(props) {
   const sheet = {
     getLastRow: () => rows.length,
     appendRow: (r) => { rows.push(r.slice()); },
+    getRange: (row, col) => ({
+      getValue: () => (rows[row - 1] && rows[row - 1][col - 1] !== undefined ? rows[row - 1][col - 1] : ''),
+      setValue: (v) => { rows[row - 1][col - 1] = v; },
+    }),
   };
   const g = {
     ContentService: { createTextOutput: (t) => ({ text: t, getContent: () => t }) },
@@ -56,7 +63,7 @@ function sandbox(props) {
       return fmt === 'yyyy-MM-dd' ? j.slice(0, 10) : j.slice(0, 19).replace('T', ' ');
     } },
     Logger: { log: () => {} },
-    JSON, Object, Array, Math, Date, String, parseInt, isNaN,
+    JSON, Object, Array, Math, Date, String, Number, parseInt, isNaN,
   };
   vm.createContext(g);
   vm.runInContext(SRC, g, { filename: 'apps_script.gs' });
@@ -122,14 +129,20 @@ console.log('\ndoPost');
   check('a valid message: "ok", the header then one row, one email', r.text === 'ok' && s.rows.length === 2 &&
         s.rows[0][0] === 'received_jst' && s.rows[0][14] === 'email' && s.mails.length === 1, JSON.stringify([r, s.rows, s.mails]));
   const row = s.rows[1];
-  check('the row: receipt time, every field (event_time = saved_at), email "sent"',
+  check('the header: session_start_jst and event_time_jst',
+        s.rows[0][10] === 'session_start_jst' && s.rows[0][11] === 'event_time_jst', JSON.stringify(s.rows[0]));
+  check('the row: receipt time, every field, the two times in Japan time (session start 14:32:05, event_time = saved_at 15:10:44), email "sent"',
         /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(row[0]) && row[1] === 'saved' && row[2] === 'test' && row[4] === 7 &&
-        row[11] === '2026-12-08T06:10:44.000Z' && row[13] === 'test_participant_*****_v5c_180_2026-12-08T14-32-05.csv' &&
+        row[10] === '2026-12-08 14:32:05' && row[11] === '2026-12-08 15:10:44' && row[13] === 'test_participant_*****_v5c_180_2026-12-08T14-32-05.csv' &&
         row[14] === 'sent' && row.length === 15, JSON.stringify(row));
   check('the email: to NOTIFY_EMAIL, subject "[TEST] Saved: test / participant / slot 7", body lists the fields incl. the masked name',
         s.mails[0].to === 'someone@example.com' && s.mails[0].subject === '[TEST] Saved: test / participant / slot 7' &&
         /data_filename_masked: test_participant_\*{5}_v5c_180_/.test(s.mails[0].body) && /session_duration_s: 2319/.test(s.mails[0].body),
         JSON.stringify(s.mails[0]));
+  check('the email: the two times in Japan time only ("2026-12-08 14:32:05 JST", "2026-12-08 15:10:44 JST"), no UTC value',
+        /\nsession_start_time: 2026-12-08 14:32:05 JST\n/.test(s.mails[0].body) && /\nsaved_at: 2026-12-08 15:10:44 JST\n/.test(s.mails[0].body) &&
+        !/T\d\d:\d\d:\d\d|Z\b/.test(s.mails[0].body.replace(/data_filename_masked: .*/, '')),
+        s.mails[0].body);
   const m2 = s.g.sampleMessage('received'); m2.is_test = false; m2.phase = 'main';
   m2.data_filename_masked = 'main_participant_*****_v5c_180_2026-12-08T14-32-05.csv';
   s.g.doPost({ postData: { contents: JSON.stringify(m2) } });
@@ -140,7 +153,8 @@ console.log('\ndoPost');
   m3.data_filename_masked = 'dev_participant_*****_v5c_180_2026-12-08T14-32-05.csv';
   s.g.doPost({ postData: { contents: JSON.stringify(m3) } });
   check('"save_failed" on dev.html without a code: subject "[TEST] Save failed: dev / participant / slot 7", phase cell empty, event_time = failed_at',
-        s.mails[2].subject === '[TEST] Save failed: dev / participant / slot 7' && s.rows[3][2] === '' && s.rows[3][11] === m3.failed_at,
+        s.mails[2].subject === '[TEST] Save failed: dev / participant / slot 7' && s.rows[3][2] === '' && s.rows[3][11] === '2026-12-08 15:10:44' &&
+        /\nfailed_at: 2026-12-08 15:10:44 JST\n/.test(s.mails[2].body),
         JSON.stringify([s.mails[2].subject, s.rows[3]]));
   const before = [s.rows.length, s.mails.length];
   const r2 = s.g.doPost({ postData: { contents: '{"event":"saved"}' } });
@@ -151,6 +165,28 @@ console.log('\ndoPost');
   const r4 = u.g.doPost({ postData: { contents: JSON.stringify(u.g.sampleMessage('saved')) } });
   check('no NOTIFY_EMAIL or SHEET_ID: "not configured", no row, no email', r4.text === 'not configured' && !u.rows.length && !u.mails.length);
   check('doGet answers without doing anything', s.g.doGet().text === 'dpdr notify: POST only');
+}
+
+console.log('\na sheet with the first version\'s header');
+{
+  const s = sandbox(CONF);
+  const old = ['received_jst', 'event', 'phase', 'group', 'slot', 'slot_source', 'experiment_version', 'stimulus_set',
+               'is_test', 'is_dev', 'session_start_time', 'event_time', 'session_duration_s', 'data_filename_masked', 'email'];
+  const oldRow = ['2026-12-08 15:22:40', 'saved', 'test', 'participant', 5, 'datapipe', '1.0.0-v5c', 'v5c_180', true, true,
+                  '2026-12-08T06:19:49.025Z', '2026-12-08T06:22:38.441Z', 169, 'dev_test_participant_*****_v5c_180_2026-12-08T15-19-49.csv', 'sent'];
+  s.rows.push(old.slice(), oldRow.slice());
+  s.g.doPost({ postData: { contents: JSON.stringify(s.g.sampleMessage('saved')) } });
+  const want = old.slice(); want[10] = 'session_start_jst'; want[11] = 'event_time_jst';
+  check('the two header cells renamed, the rest of the header unchanged', JSON.stringify(s.rows[0]) === JSON.stringify(want), JSON.stringify(s.rows[0]));
+  check('the earlier row left as it was, the new row appended in Japan time',
+        s.rows.length === 3 && JSON.stringify(s.rows[1]) === JSON.stringify(oldRow) && s.rows[2][10] === '2026-12-08 14:32:05',
+        JSON.stringify(s.rows));
+  const edited = sandbox(CONF);
+  const mine = old.slice(); mine[10] = 'start (my label)';
+  edited.rows.push(mine.slice());
+  edited.g.doPost({ postData: { contents: JSON.stringify(edited.g.sampleMessage('saved')) } });
+  check('a header cell you renamed yourself is left alone', edited.rows[0][10] === 'start (my label)' && edited.rows[0][11] === 'event_time_jst',
+        JSON.stringify(edited.rows[0]));
 }
 
 console.log('\nthe daily cap and mail errors');
