@@ -325,6 +325,7 @@ tools/test_layout_e2e.js        browser check of the consent buttons and of long
 tools/test_fixation_line_e2e.js  browser check of the fixation-cross sentence and the practice introductions' fit
 tools/test_sona_e2e.js          browser test of SONA: study codes, the slot from DataPipe, uploads, the return to SONA
 tools/test_notify_e2e.js        browser test of the save notifications (src/notify.js)
+tools/test_image_reveal_e2e.js  browser test of how a trial's two images are prepared and shown together
 tools/notify/apps_script.gs     the Google Apps Script that logs and emails the save notifications
 tools/notify/README.md          how to set it up (step by step), and how to test it
 tools/notify/test_apps_script.js  the Apps Script's checks, run in Node
@@ -353,7 +354,9 @@ src/
                         upload or results-file columns; the typed-ID completion check
   calibration/          screen-check (full screen + window stop), brightness, gamma
   phases/               consent, episodes (selection + reinstatement), pairs (one
-                        block), rest, words, cds, rating-grid (0–6 grid for the words)
+                        block), pair-images (a trial's two images decoded during the
+                        fixation and shown together; rt from then; SETUP §6c), rest,
+                        words, cds, rating-grid (0–6 grid for the words)
   dev-menu.js           the dev.html block jumper
 ```
 

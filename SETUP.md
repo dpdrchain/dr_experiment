@@ -572,6 +572,15 @@ address as `--base-url` (§7).
   listed fields and the masked file name, no personal data, none when the
   URL is empty, nothing changed when the beacon fails, none again after a
   reload. Nothing is sent (intercepted).
+- `NODE_PATH=~/.cache/dpdr-test/node_modules node tools/test_image_reveal_e2e.js`:
+  how the images are shown (§6c), with decoding slowed down on purpose
+  (0 to 300 ms of "loading" and 0 to 300 ms of "decoding" per image): a
+  full block answered as fast as allowed, the practice feedback, the short
+  test link, keys pressed before the images (ignored), forced fallback, a
+  reload, and Chromium without delays. On every animation frame: never
+  one image without the other. On every row: the fixation exactly
+  `fixation_ms`, the timestamps in order, `rt` from the images. Memory:
+  one pair held at most, the heap flat. About ten minutes.
 - `node tools/notify/test_apps_script.js`: the Apps Script
   (`tools/notify/apps_script.gs`) in Node, with Google's services replaced
   by stand-ins: which messages it accepts, the rows, the emails, the daily
@@ -1094,6 +1103,68 @@ email. Setting it up, step by step: **`tools/notify/README.md`**.
 
   After data collection, check that every participant SONA marks as
   completed has a data file, matched by `sona_id` (§6a).
+
+---
+
+## 6c. How the images of a trial are shown
+
+Downloading an image does not decode it: a browser turns the file into
+pixels only when it first paints it, or when asked in advance. Each trial
+used to draw two new images, and a browser could paint one as soon as its
+own decoding finished, so the two sometimes appeared one after the other
+(seen in Chrome on macOS, most after fast responding), and `rt`, measured
+from the start of the trial, included that delay.
+
+Now (`src/phases/pair-images.js`):
+
+1. When the **fixation cross** appears, both images of the coming trial
+   are decoded in advance. Only that pair is kept; it is released after
+   the trial's last screen showing it (the feedback screen in the
+   practice), so memory does not grow over the 406 image-trial screens of a
+   session.
+2. The fixation always lasts **exactly `timing.fixation_ms`** (500 ms),
+   never longer.
+3. The **trial screen** shows the question and the two image frames, and
+   **both images in the same instant, as soon as both are decoded**.
+   Normally they are ready before the fixation ends, so they appear with
+   the question, as before. If not, the frames stay empty until both are
+   ready (there is no time limit).
+4. Keys are accepted, and **`rt` is measured, from that instant**. Keys
+   pressed before it are ignored. The time from the trial screen is kept
+   as `rt_from_trial_start`.
+5. The practice feedback screens re-use the same decoded images.
+6. If the browser cannot decode in advance (`decode()` missing or
+   failing), both images are shown together the ordinary way once both
+   have loaded, and the trial is flagged `images_reveal_mode = fallback`.
+
+Catch trials show no images and are unchanged. The image files, the
+frozen lists and the trial order are unchanged.
+
+**The new columns** (DATA_DICTIONARY.md §7, with the subtraction for
+each interval): on every image-trial row, five times on the session clock
+(ms since the session start): `prev_trial_end_ts`, `fixation_start_ts`,
+`trial_screen_ts`, `images_shown_ts`, `response_ts`; and `rt` (from the
+images), `rt_from_trial_start`, `images_ready_ms` (how long the frames
+stayed empty), `images_ready_before_trial`, `images_decode_gap_ms`,
+`images_reveal_mode`. On every row, per block (main image trials only):
+`images_ready_median_ms_b<p>`, `images_ready_max_ms_b<p>`,
+`images_fallback_n_b<p>`.
+
+**Checking them after data collection** (thresholds to be decided after
+the pilot):
+- `images_fallback_n_b1` and `_b2` should be 0. A session with fallback
+  trials ran on a browser that could not decode in advance; look at its
+  `user_agent`.
+- `images_ready_median_ms_b<p>` should be 0. Flag sessions with a median
+  above 0, a long `images_ready_max_ms_b<p>`, or many trials with
+  `images_ready_ms > 0`: a slow or overloaded device.
+- `trial_screen_ts − fixation_start_ts` should be about 500 ms on every
+  image trial.
+- For the analysis, use `rt` (from the images). `rt_from_trial_start`
+  minus `rt` equals `images_ready_ms`.
+
+The browser test `tools/test_image_reveal_e2e.js` slows decoding down on
+purpose and checks all of this (the self-test list below).
 
 ---
 

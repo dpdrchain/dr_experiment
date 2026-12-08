@@ -77,6 +77,21 @@ var Record = (function () {
     return jst.toISOString().slice(0, 19).replace(/:/g, '-');
   }
 
+  // -----------------------------------------------------------------------
+  // The SESSION CLOCK of the image-trial timestamps (*_ts columns): ms
+  // since the session start (session_start_time), from the browser's
+  // high-resolution clock (performance.timeOrigin + performance.now()), to
+  // 0.1 ms. `perfNow`: a performance.now() value (default: now). After a
+  // reload the session start is restored, so the clock continues.
+  // -----------------------------------------------------------------------
+  function sessionTs(perfNow) {
+    var t = (perfNow === undefined) ? performance.now() : perfNow;
+    var origin = performance.timeOrigin ||
+                 (performance.timing && performance.timing.navigationStart) ||
+                 (Date.now() - performance.now());
+    return Math.round((origin + t - _sessionStartDate().getTime()) * 10) / 10;
+  }
+
   function markTaskStart() { if (!_taskStart) _taskStart = new Date(); }
   function markTaskEnd()   { _taskEnd = new Date(); }
 
@@ -134,6 +149,9 @@ var Record = (function () {
       props['block' + p + '_start'] = null;
       props['block' + p + '_end']   = null;
       props['catch_fail_b' + p]     = null;
+      props['images_ready_median_ms_b' + p] = null;
+      props['images_ready_max_ms_b' + p]    = null;
+      props['images_fallback_n_b' + p]      = null;
     });
     props.rest_start = null;
     props.rest_end   = null;
@@ -192,6 +210,13 @@ var Record = (function () {
   //   block<p>_end    after the answer to its last main trial
   //   catch_fail_b<p> catch trials of that block answered with a key other
   //                   than the target (0-5); null if the block did not run
+  //   images_ready_median_ms_b<p>, images_ready_max_ms_b<p>
+  //                   over the block's MAIN image trials: the median and
+  //                   maximum of images_ready_ms (images_shown_ts -
+  //                   trial_screen_ts; 0 when the images were ready before
+  //                   the trial screen); null without main image trials
+  //   images_fallback_n_b<p>  of those trials, how many showed the images
+  //                   the ordinary way (images_reveal_mode 'fallback')
   //   rest_start / rest_end   the rest screen appearing / Continue pressed
   // -----------------------------------------------------------------------
   function markBlockStart(jsPsych, b) {
@@ -214,12 +239,34 @@ var Record = (function () {
     props['block' + b.position + '_end'] = new Date().toISOString();
     props['catch_fail_b' + b.position] = _catchFail[b.position];
     props.catch_fail_total = _catchTotal();
+    var im = _imageSummary(jsPsych, b.position);
+    props['images_ready_median_ms_b' + b.position] = im.median;
+    props['images_ready_max_ms_b' + b.position]    = im.max;
+    props['images_fallback_n_b' + b.position]      = im.fallback;
     jsPsych.data.addProperties(props);
     if (CONFIG.debug) {
       console.log('[Record] block ' + b.position + ' ended: ' +
                   _catchFail[b.position] + ' catch failure(s) of ' +
                   _catchShown[b.position] + '.');
     }
+  }
+
+  // The block's main image-trial rows (rows restored after a reload
+  // included: progress.js puts them back into jsPsych's data).
+  function _imageSummary(jsPsych, position) {
+    var rows = jsPsych.data.get().filter({ block: 'pairs', phase: 'main', block_position: position })
+      .values().filter(function (r) { return r.images_shown === true; });
+    var ready = rows.map(function (r) { return r.images_ready_ms; })
+      .filter(function (v) { return typeof v === 'number'; })
+      .sort(function (a, b) { return a - b; });
+    if (!ready.length) return { median: null, max: null, fallback: rows.length ? 0 : null };
+    var n = ready.length, mid = Math.floor(n / 2);
+    var median = (n % 2) ? ready[mid] : (ready[mid - 1] + ready[mid]) / 2;
+    return {
+      median:   Math.round(median * 10) / 10,
+      max:      ready[n - 1],
+      fallback: rows.filter(function (r) { return r.images_reveal_mode === 'fallback'; }).length,
+    };
   }
 
   function markRest(jsPsych, which, when) {
@@ -341,8 +388,9 @@ var Record = (function () {
 
   // -----------------------------------------------------------------------
   // After an image trial: the side, and the chosen IMAGE (A or B) from the
-  // side and a_is_left. rt is jsPsych's, in milliseconds from the onset of
-  // the pair. There is no time limit, so no_response should never be true;
+  // side and a_is_left. rt is in milliseconds from the moment both images
+  // were shown (images_shown_ts; jsPsychPairChoice in pair-images.js), and
+  // rt_from_trial_start from the trial screen. There is no time limit, so no_response should never be true;
   // it is recorded so that a key-handling fault would show.
   // -----------------------------------------------------------------------
   function finishPairTrial(data) {
@@ -478,6 +526,7 @@ var Record = (function () {
     restore:           restore,
     sessionStamp:      sessionStamp,
     sessionStartISO:   sessionStartISO,
+    sessionTs:         sessionTs,
     markTaskStart:     markTaskStart,
     markTaskEnd:       markTaskEnd,
   };

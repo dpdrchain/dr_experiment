@@ -211,7 +211,7 @@ Within a block, in order:
 | `practice_end` | 1 | breaks and attention-check screens explained; no trial count or duration |
 | `pairs`, `fixation`, `blank`, `catch_lockout` | 200 + 195 + 195 + 5 | the 200 main trials, in the list's order. Catch trials have no fixation or blank: a `catch_lockout` row (750 ms, keys disabled), then the `pairs` row with the response |
 | `break` | 4 | after main trials 40, 80, 120 and 160 of the block (design.json `timing.breaks_after_trial`) |
-| `block_end` | 1 | stamps `block<p>_end` and `catch_fail_b<p>` |
+| `block_end` | 1 | stamps `block<p>_end`, `catch_fail_b<p>` and the image timing summary (`images_ready_median_ms_b<p>`, `images_ready_max_ms_b<p>`, `images_fallback_n_b<p>`, §5) |
 
 Each step has its own switch in `config.js` (`CONFIG.blocks`,
 `CONFIG.calibration`). A step switched off writes no rows.
@@ -227,7 +227,7 @@ never need those rows directly.
 
 | column | written by | contains |
 |---|---|---|
-| `trial_type` | jsPsych, automatically | the **plugin** name: `html-keyboard-response`, `call-function`, `fullscreen`, … jsPsych overwrites any other value, so the list's own `trial_type` cannot be stored under this name |
+| `trial_type` | jsPsych, automatically | the **plugin** name: `pair-choice` (the image-trial screens, our own plugin), `html-keyboard-response`, `call-function`, `fullscreen`, … jsPsych overwrites any other value, so the list's own `trial_type` cannot be stored under this name |
 | `list_trial_type` | this experiment | the list's `trial_type`: `sat_only`, `fog_only`, `together`, `conflict`, `consistency`, `catch`, or `practice` |
 | `pair_type` | this experiment | the list's `pair_type`: the type of the **image pair** (`sat_only`, `fog_only`, `together`, `conflict`). It equals `list_trial_type` on analysed rows; on a consistency row it is the type of the repeated pair, on a catch row the type of the (unshown) pair, on a practice row the practice pair's type |
 
@@ -317,6 +317,9 @@ slot 130 row 2, and so on.
 | `rest_start`, `rest_end` | UTC. The rest screen appeared / Continue was pressed. At least 60 s apart, except on the short test link (`rest_skipped = True`) |
 | `catch_fail_b1`, `catch_fail_b2` | catch trials of that block answered with a key other than the target, 0–5. Empty if the block did not run |
 | `catch_fail_total` | the sum. **Exclusion rule (applied in the analysis): 3 or more** (design.json `catch.exclude_at_or_above`, over the session) |
+| `images_ready_median_ms_b1`, `images_ready_median_ms_b2` | over the block's **main image trials** (catch and practice trials left out): the median of `images_ready_ms` (§7: `images_shown_ts − trial_screen_ts`, 0 when both images were ready before the trial screen). Empty if the block had no main image trials |
+| `images_ready_max_ms_b1`, `images_ready_max_ms_b2` | the same trials: the longest `images_ready_ms` |
+| `images_fallback_n_b1`, `images_fallback_n_b2` | the same trials: how many showed the images the ordinary way (`images_reveal_mode = fallback`, §7). Normally 0 |
 
 ### Experiment
 
@@ -508,11 +511,63 @@ Copied unchanged from the list into every row. See the package's
 | `response_key` | the same value, stored separately |
 | `response_side` | `left` or `right` (catch rows: the side if ← or → was pressed, else empty) |
 | `chosen` | **`A` or `B`**: the image chosen, from `response_side` and `a_is_left`. Empty on catch rows |
-| `rt` | **ms** from image onset to keypress (catch rows: from the end of the 750 ms lockout). No time limit and no minimum response time: responses under 300 ms are part of the attention check, applied in the analysis |
+| `rt` | **ms** from the moment **both images were shown** (`images_shown_ts`) to the keypress; keys pressed before that are ignored (catch rows: from the end of the 750 ms lockout). No time limit and no minimum response time: responses under 300 ms are part of the attention check, applied in the analysis |
+| `rt_from_trial_start` | **ms** from the trial screen appearing (`trial_screen_ts`: the question and the two frames) to the keypress = `rt` + `images_ready_ms`. Image trials only |
 | `no_response` | should always be `False`. If `True`, key handling failed and the row needs checking |
 | `practice_feedback` | `True` on practice rows followed by a feedback screen; `False` on main and catch rows |
 | `feedback_display` | the feedback screen after this practice trial: `chosen_only` (first practice trial of a block: only the chosen image stays, with the message, for `timing.first_feedback_ms`, 3000 ms), `outline` (the chosen image outlined for `timing.practice_feedback_ms`, 900 ms), or empty (no feedback: main and catch rows). The `practice_feedback` rows carry the same value |
 | `arrows_shown` | `True` when ← and → were shown under the images while choosing (the first practice trial of each block), else `False` |
+
+### How the images are prepared and shown, and the timestamps
+
+The two images of a trial are prepared while the fixation cross is shown:
+when the fixation appears, both files (already downloaded by the block's
+preload gate) are **decoded** (turned into pixels ready to paint). The
+fixation always lasts `timing.fixation_ms` (500 ms). Then the trial screen
+appears: the question and the two image frames. **Both images are made
+visible in the same instant, as soon as both are decoded**: normally they
+are ready before the fixation ends and appear together with the question,
+as before. If not, the frames stay empty until both are ready. Keys are
+accepted, and `rt` runs, only from that moment. The practice feedback
+screens re-use the same decoded images. If the browser cannot decode in
+advance (`decode()` missing or failing), both images are shown together
+the ordinary way once both have loaded, and the row says
+`images_reveal_mode = fallback` (in that case a browser may still paint
+one image slightly before the other).
+
+**The session clock.** Every `*_ts` column is in **milliseconds since the
+session start** (`session_start_time`), to 0.1 ms, from the browser's
+high-resolution clock (`performance.timeOrigin + performance.now()`). It
+is the same clock on every row of the file, also after a reload (the
+session start is restored, so the times continue). Each time is when the
+page was changed; the browser paints the change at its next frame (within
+about 17 ms on a 60 Hz screen).
+
+| column | meaning |
+|---|---|
+| `prev_trial_end_ts` | the previous trial's last screen ended (its blank, or a catch trial's keypress). **Empty** on the first trial of a block's practice, on its first main trial, and on the first trial after a reload |
+| `fixation_start_ts` | the fixation cross appeared (and the images started to be decoded) |
+| `trial_screen_ts` | the trial screen appeared: the question and the two frames |
+| `images_shown_ts` | both images visible. Equal to `trial_screen_ts` when they were ready before it |
+| `response_ts` | the keypress |
+| `images_ready_ms` | `images_shown_ts − trial_screen_ts`: how long the frames stayed empty. 0 when the images were ready before the trial screen (normal) |
+| `images_ready_before_trial` | `True` when both images were ready before the trial screen (`images_ready_ms = 0`) |
+| `images_decode_gap_ms` | ms between the two images finishing decoding. Empty in fallback. It never reaches the screen (both are shown together); a large value shows a slow device |
+| `images_reveal_mode` | `decoded` (normal) or `fallback` (see above) |
+
+The intervals, by subtraction on the same row:
+
+| interval | subtraction | expected |
+|---|---|---|
+| gap before the fixation (the blank is 250 ms, inside the previous trial) | `fixation_start_ts − prev_trial_end_ts` | a few ms; longer across a break screen |
+| fixation duration | `trial_screen_ts − fixation_start_ts` | `timing.fixation_ms` (500), a few ms more at most |
+| frames empty | `images_shown_ts − trial_screen_ts` (= `images_ready_ms`) | 0 |
+| response time from the images | `response_ts − images_shown_ts` (= `rt`, rounded to 1 ms) | |
+| response time from the trial screen | `response_ts − trial_screen_ts` (= `rt_from_trial_start`) | = `rt` when `images_ready_ms` is 0 |
+| previous answer to this trial's fixation | `fixation_start_ts − response_ts` of the previous row | feedback (if any) + blank + a few ms |
+
+These columns are on image-trial rows only (`block == 'pairs'` with
+`images_shown == True`, practice included). Catch rows do not have them.
 
 ### Display verification
 
@@ -646,6 +701,14 @@ consistency_rate = np.mean(agree)                   # of 15 per block
 
 # Side bias
 side_bias = (analysed.response_side == 'left').groupby(analysed.block_position).mean()
+
+# Image timing: trials whose images were not ready when the trial screen
+# appeared, the longest wait, and fallback trials (thresholds: after the pilot)
+img = main[main.images_shown == True]
+waited   = (img.images_ready_ms > 0).groupby(img.block_position).mean()
+longest  = img.images_ready_ms.max()                # = max of images_ready_max_ms_b1/_b2
+fallback = (img.images_reveal_mode == 'fallback').sum()
+fixation = (img.trial_screen_ts - img.fixation_start_ts).describe()   # about 500 ms
 ```
 
 A participant pressing arrows at random has a 1/4 chance on each catch
@@ -714,6 +777,9 @@ For a complete, usable session:
 | `chosen` missing (image trials) | 0 |
 | `no_response` true | 0 |
 | `panel_rendered_px` | all `512x512` |
+| `images_reveal_mode` (image trials) | all `decoded`; `images_fallback_n_b1`, `images_fallback_n_b2` 0 |
+| `images_ready_ms` (image trials) | mostly 0; `images_ready_median_ms_b1` and `_b2` 0. A long `images_ready_max_ms_b<p>`, or many trials above 0, points to a slow device (check `user_agent`) |
+| `trial_screen_ts − fixation_start_ts` | about 500 ms on every image trial |
 | `images_fit` | `True` |
 | `failed_images` (on the `preload` rows) | `[]` |
 
@@ -726,8 +792,9 @@ These are written by jsPsych or its plugins rather than by the experiment:
 `trial_index` (row counter; it continues across interruptions, so it is
 unique and increasing in every file), `internal_node_id` (timeline
 address), `time_elapsed` (ms since the page was opened: it **starts again
-at 0 in each segment** after an interruption, so use the UTC stamps for
-times across segments), `stimulus` (the screen's raw
+at 0 in each segment** after an interruption, so use the UTC stamps, or the
+`*_ts` columns of the image trials (§7), for times across segments),
+`stimulus` (the screen's raw
 HTML), `value`, `success` and `timeout` (download step), `failed_audio`,
 `failed_video`, `calibration_step`, `gamma_matches`, `gamma_arrangement`,
 `button_pressed` (button screens).

@@ -252,6 +252,11 @@ body.allow-scaling .stim-panel {
   user-select: none;
 }
 
+/* An image prepared for the trial but not shown yet: hidden until both
+   images of the pair are decoded, then both are shown in the same step
+   (src/phases/pair-images.js). Its frame (the panel) stays visible. */
+.stim-panel img.stim-img-waiting { visibility: hidden; }
+
 /* --- Preload progress bar ---------------------------------------------- */
 
 .jspsych-preload-progress-bar-container {
