@@ -28,6 +28,8 @@
  *       test.responses, or <phase>.<group>
  *   Platform.contactDatapipeId()   ... for the contact file: test.contact,
  *       or <phase>.contact
+ *   Platform.slotOffset()      the counter offset of that experiment
+ *       (CONFIG.datapipe.slot_offsets; 0 for the test experiment).
  *   Platform.conditionId()     the experiment a study-code session asks for
  *       its condition (slot): its responses experiment, the same as
  *       datapipeId(). (Pavlovia has no DataPipe: its responses go to the
@@ -69,6 +71,10 @@ var Platform = (function () {
   var JQUERY        = 'jquery-2.2.0.min.js';
   var PAVLOVIA_PLUG = 'jspsych-7-pavlovia-2021.12.js';
   var DATAPIPE_PLUG = 'https://unpkg.com/@jspsych-contrib/plugin-pipe@0.4/dist/index.browser.min.js';
+  // OpenPGP.js, for the encrypted backup copies (save.js): always our own
+  // copy (vendor/openpgp-6.3.3, an exact version), on every platform, and
+  // loaded with the page, so it is there even if the network fails later.
+  var OPENPGP = 'vendor/openpgp-6.3.3/openpgp.min.js';
 
   // -----------------------------------------------------------------------
   // The address the page came from.
@@ -112,6 +118,18 @@ var Platform = (function () {
     return (d[r] && d[r].contact) || '';
   }
   function conditionId() { return datapipeId(); }
+
+  // The counter offset of the experiment conditionId() asks
+  // (CONFIG.datapipe.slot_offsets.<pilot|main>.<group>): slot =
+  // ((condition - offset) mod conditions) + 1. 0 for the test experiment.
+  function slotOffset() {
+    var r = route();
+    if (r === 'test') return 0;
+    var o = (CONFIG.datapipe && CONFIG.datapipe.slot_offsets) || {};
+    var g = (typeof Loader !== 'undefined') ? Loader.group() : null;
+    var v = o[r] && g ? o[r][g] : 0;
+    return (typeof v === 'number') ? v : 0;
+  }
 
   function completionURL() {
     if (name() !== 'github') return null;
@@ -173,6 +191,7 @@ var Platform = (function () {
     JSPSYCH_PLUGINS.forEach(function (p) { _script(base + JSPSYCH_DIR + p); });
 
     if (_needsDataPipe()) _script(DATAPIPE_PLUG);
+    _script(OPENPGP);
 
     if (_loadPlatform === 'pavlovia') {
       _script(base + JQUERY);
@@ -198,6 +217,7 @@ var Platform = (function () {
     datapipeId:          datapipeId,
     contactDatapipeId:   contactDatapipeId,
     conditionId:         conditionId,
+    slotOffset:          slotOffset,
     completionURL:       completionURL,
     libraries:           libraries,
     isPavloviaPilotLink: isPavloviaPilotLink,

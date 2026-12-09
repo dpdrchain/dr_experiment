@@ -152,7 +152,15 @@ var Record = (function () {
       props['images_ready_median_ms_b' + p] = null;
       props['images_ready_max_ms_b' + p]    = null;
       props['images_fallback_n_b' + p]      = null;
+      props['images_failed_n_b' + p]        = null;
     });
+    // How the session ended and was saved (save.js, main.js): ended_early
+    // true and end_reason 'images_failed' after a technical stop;
+    // save_route 'datapipe' | 'apps_script' | 'download' | 'pavlovia' |
+    // 'local', set before the file is made.
+    props.ended_early = false;
+    props.end_reason  = null;
+    props.save_route  = null;
     props.rest_start = null;
     props.rest_end   = null;
     props.catch_fail_total = null;
@@ -173,6 +181,10 @@ var Record = (function () {
       slot:                 Loader.slot(),
       slot_source:          Loader.slotSource(),
       datapipe_condition:   Loader.datapipeCondition(),
+      // The counter offset applied (CONFIG.datapipe.slot_offsets): slot =
+      // ((datapipe_condition - slot_offset) mod 128) + 1. null when the
+      // slot did not come from DataPipe's counter.
+      slot_offset:          Loader.slotOffset(),
       assignment_row:       Loader.assignmentRowNumber(Loader.slot()),
       assign_block_order:   (a.block_order === undefined) ? null : a.block_order,
       assign_set_mapping:   (a.set_mapping === undefined) ? null : a.set_mapping,
@@ -217,6 +229,9 @@ var Record = (function () {
   //                   the trial screen); null without main image trials
   //   images_fallback_n_b<p>  of those trials, how many showed the images
   //                   the ordinary way (images_reveal_mode 'fallback')
+  //   images_failed_n_b<p>    main image trials skipped because the images
+  //                   were not shown within timing.image_fail_ms
+  //                   (images_failed); also stamped at a technical stop
   //   rest_start / rest_end   the rest screen appearing / Continue pressed
   // -----------------------------------------------------------------------
   function markBlockStart(jsPsych, b) {
@@ -239,11 +254,8 @@ var Record = (function () {
     props['block' + b.position + '_end'] = new Date().toISOString();
     props['catch_fail_b' + b.position] = _catchFail[b.position];
     props.catch_fail_total = _catchTotal();
-    var im = _imageSummary(jsPsych, b.position);
-    props['images_ready_median_ms_b' + b.position] = im.median;
-    props['images_ready_max_ms_b' + b.position]    = im.max;
-    props['images_fallback_n_b' + b.position]      = im.fallback;
     jsPsych.data.addProperties(props);
+    stampImageSummary(jsPsych, b.position);
     if (CONFIG.debug) {
       console.log('[Record] block ' + b.position + ' ended: ' +
                   _catchFail[b.position] + ' catch failure(s) of ' +
@@ -251,21 +263,38 @@ var Record = (function () {
     }
   }
 
+  // The image summary of a block (at its end, or at a technical stop).
+  function stampImageSummary(jsPsych, position) {
+    var im = _imageSummary(jsPsych, position);
+    var props = {};
+    props['images_ready_median_ms_b' + position] = im.median;
+    props['images_ready_max_ms_b' + position]    = im.max;
+    props['images_fallback_n_b' + position]      = im.fallback;
+    props['images_failed_n_b' + position]        = im.failed;
+    jsPsych.data.addProperties(props);
+  }
+
   // The block's main image-trial rows (rows restored after a reload
-  // included: progress.js puts them back into jsPsych's data).
+  // included: progress.js puts them back into jsPsych's data). Skipped
+  // trials (images_failed) count only in `failed`.
   function _imageSummary(jsPsych, position) {
-    var rows = jsPsych.data.get().filter({ block: 'pairs', phase: 'main', block_position: position })
+    var all = jsPsych.data.get().filter({ block: 'pairs', phase: 'main', block_position: position })
       .values().filter(function (r) { return r.images_shown === true; });
+    var failed = all.filter(function (r) { return r.images_failed === true; }).length;
+    var rows = all.filter(function (r) { return r.images_failed !== true; });
     var ready = rows.map(function (r) { return r.images_ready_ms; })
       .filter(function (v) { return typeof v === 'number'; })
       .sort(function (a, b) { return a - b; });
-    if (!ready.length) return { median: null, max: null, fallback: rows.length ? 0 : null };
+    if (!ready.length) {
+      return { median: null, max: null, fallback: rows.length ? 0 : null, failed: all.length ? failed : null };
+    }
     var n = ready.length, mid = Math.floor(n / 2);
     var median = (n % 2) ? ready[mid] : (ready[mid - 1] + ready[mid]) / 2;
     return {
       median:   Math.round(median * 10) / 10,
       max:      ready[n - 1],
       fallback: rows.filter(function (r) { return r.images_reveal_mode === 'fallback'; }).length,
+      failed:   failed,
     };
   }
 
@@ -394,6 +423,7 @@ var Record = (function () {
   // it is recorded so that a key-handling fault would show.
   // -----------------------------------------------------------------------
   function finishPairTrial(data) {
+    if (data.images_failed !== true) data.images_failed = false;
     data.response_key  = data.response;             // raw, as jsPsych gave it
     data.response_side = keyToSide(data.response);
     data.no_response   = (data.response_side === null);
@@ -479,6 +509,10 @@ var Record = (function () {
   function maskedDataFilename() {
     return _resumedName(_fileName('*****'));
   }
+  // The contact file's name, masked the same way (save.js, step 2).
+  function maskedContactFilename() {
+    return _namePrefix() + 'contact_*****_' + sessionStamp() + '.csv';
+  }
   function _resumedName(base) {
     if (typeof Progress !== 'undefined' && Progress.resumeKind() === 'save') {
       base = base.replace(/\.csv$/, '_resumed' + Progress.segment() + '.csv');
@@ -513,6 +547,7 @@ var Record = (function () {
     stampWordRatings:  stampWordRatings,
     pairTrialData:     pairTrialData,
     finishPairTrial:   finishPairTrial,
+    stampImageSummary: stampImageSummary,
     finishCatchTrial:  finishCatchTrial,
     markBlockStart:    markBlockStart,
     markBlockEnd:      markBlockEnd,
@@ -522,6 +557,7 @@ var Record = (function () {
     devPrefix:         devPrefix,
     dataFilename:      dataFilename,
     maskedDataFilename: maskedDataFilename,
+    maskedContactFilename: maskedContactFilename,
     state:             state,
     restore:           restore,
     sessionStamp:      sessionStamp,

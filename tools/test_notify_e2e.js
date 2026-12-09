@@ -120,6 +120,9 @@ function configText(opts) {
   sub(/practice_feedback_ms: 900/, 'practice_feedback_ms: 1');
   sub(/first_feedback_ms: 3000/, 'first_feedback_ms: 1');
   sub(/rest_ms: 60000/, 'rest_ms: 300');
+  // DataPipe retried every 0.5 s for 2 s (save.js, step 1) instead of 10 s for 1 minute.
+  sub(/retry_every_ms:  10000/, 'retry_every_ms:  500');
+  sub(/retry_for_ms:    60000/, 'retry_for_ms:    2000');
   // The notification address (intercepted), or (notify: false) empty,
   // whatever config.js holds.
   sub(/^  notify: \{\n    url: '[^']*',\n/m, `  notify: {\n    url: '${opts.notify !== false ? NOTIFY_URL : ''}',\n`);
@@ -160,12 +163,14 @@ const pipe = {
   saveReply: 'success',    // 'success' | 'received' (DataPipe: Zenodo later)
   holdFirstSave: false,    // never answer the first responses upload
   beacons: [],             // { at, method, type, contentType, body }
+  files: [],               // encrypted data files (step 2 of the saving), not notifications
   beaconMode: 'ok',        // 'ok' | 'abort'
   start: {},               // experimentID -> first number
   reset() {
     this.conditionLog = []; this.dataLog = []; this.sona = [];
     this.failConditions = []; this.failSave = false; this.saveReply = 'success';
     this.holdFirstSave = false; this.beacons = []; this.beaconMode = 'ok';
+    this.files = [];
   },
 };
 
@@ -289,6 +294,14 @@ async function rows(page) {
       const u = req.url();
       if (u.startsWith('https://script.google.com/')) {
         if (req.method() === 'OPTIONS') { preflights.push(u); return route.fulfill({ status: 204 }); }
+        // Step 2 of the saving (an encrypted data file, src/save.js) goes
+        // to the same address; it is not a notification. Refused here, so
+        // a failed save still ends with the download (tested in
+        // tools/test_robust_saving_e2e.js).
+        if (/^\s*\{\s*"type"\s*:\s*"data_file"/.test(req.postData() || '')) {
+          pipe.files.push({ at: Date.now(), body: req.postData() });
+          return route.fulfill({ status: 500, contentType: 'text/html', body: '<html>error</html>' });
+        }
         pipe.beacons.push({ at: Date.now(), url: u, method: req.method(), type: req.resourceType(),
                             contentType: req.headers()['content-type'] || '', body: req.postData() || '' });
         if (pipe.beaconMode === 'abort') return route.abort('blockedbyclient');
@@ -431,8 +444,8 @@ async function rows(page) {
       check(`the name the file would have had, masked: ${m && m.data_filename_masked}`,
             m && /^dev_test_participant_\*{5}_v5c_180_.*\.csv$/.test(m.data_filename_masked) && would &&
             m.data_filename_masked === would.replace('_TEST01_', '_*****_'), would);
-      check('the download screen as before; no return to SONA by itself',
-            !!(await page.$('#end-download')) && !pipe.sona.length);
+      check('the encrypted copy was tried (step 2, refused here), then the download screen; no return to SONA by itself',
+            pipe.files.length === 2 && !!(await page.$('#end-download')) && !pipe.sona.length);
       await page.click('#end-download');
       await sleep(300);
       await page.click('#end-sona');

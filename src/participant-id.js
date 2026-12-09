@@ -94,9 +94,11 @@ var ParticipantID = (function () {
     if (Progress.contactSavedBefore()) { _contactSaved = true; _contactStatus = _contactStatus || 'saved'; }
   }
   function isSuperuser()  { return _superuser; }
-  // is_test: a superuser ID, or a session started with a test code.
+  // is_test: a superuser ID, a session started with a test code, or a
+  // SONA test account (CONFIG.sona.test_ids) on a real link.
   function isTest() {
-    return _superuser || (typeof Loader !== 'undefined' && Loader.linkPhase() === 'test');
+    return _superuser || (typeof Loader !== 'undefined' &&
+                          (Loader.linkPhase() === 'test' || Loader.isTestSona()));
   }
   function contactSaved() { return _contactSaved; }
   function contactReply() { return _contactReply; }
@@ -242,14 +244,27 @@ var ParticipantID = (function () {
     return pipeStatus(result) !== 'failed';
   }
 
-  function _uploadContact(name, email) {
-    if (typeof jsPsychPipe === 'undefined' || !jsPsychPipe.saveData) {
-      console.error('[Contact] DataPipe plugin not loaded — contact not saved.');
-      _contactSaved = false;
-      _contactStatus = 'failed';
-      return;
-    }
+  // The contact file of this page, kept IN MEMORY only (never stored in
+  // plaintext): { filename, csv }. When its upload fails, an ENCRYPTED copy
+  // is made at once (save.js) and stored with the progress, so saving can
+  // still send it after a reload (save.js, steps 2 and 3). _contactPromise
+  // resolves when the first upload has returned.
+  var _contactPending = null;
+  var _contactPromise = null;
 
+  function _contactFailed(filename, csv) {
+    _contactSaved = false;
+    _contactStatus = 'failed';
+    if (typeof Progress !== 'undefined') Progress.noteContact(false, filename, null);
+    if (typeof SaveFlow === 'undefined') return Promise.resolve();
+    return SaveFlow.encrypt(csv).then(function (armored) {
+      if (typeof Progress !== 'undefined') Progress.noteContact(false, filename, armored);
+    }, function (e) {
+      console.error('[Contact] could not encrypt the contact file for later', e);
+    });
+  }
+
+  function _uploadContact(name, email) {
     // saved_at = when this file is uploaded (UTC). session_start_time is
     // the same value as in the response file, and the file name carries
     // the session start in Japan time — the same stamp as the response
@@ -261,27 +276,65 @@ var ParticipantID = (function () {
                Loader.stimulusSet(), Loader.language(),
                Record.sessionStartISO(), stamp];
     var csv = header.join(',') + '\n' + row.map(_csvField).join(',') + '\n';
+    var filename = Record.contactFilename(_id);
+    _contactPending = { filename: filename, csv: csv };
+
+    if (typeof jsPsychPipe === 'undefined' || !jsPsychPipe.saveData) {
+      console.error('[Contact] DataPipe plugin not loaded — contact not saved yet.');
+      _contactPromise = _contactFailed(filename, csv);
+      return;
+    }
 
     // <phase>_<group>_contact_<sona_id or participant_id>_<session start,
     // Japan time>.csv, with dev_ in front on dev.html (Record).
-    var filename = Record.contactFilename(_id);
+    _contactPromise = Promise.resolve().then(function () {
+      return jsPsychPipe.saveData(Platform.contactDatapipeId(), filename, csv);
+    }).then(function (result) {
+      _contactReply = _describe(result);
+      console.log('[Contact] upload ' + pipeStatus(result), result);
+      if (pipeStatus(result) === 'failed') return _contactFailed(filename, csv);
+      _contactStatus = pipeStatus(result);
+      _contactSaved  = true;
+      // Remembered in the stored progress, so a resumed session never
+      // uploads the contact file a second time.
+      if (typeof Progress !== 'undefined') Progress.noteContact(true, filename);
+    }, function (err) {
+      _contactReply = _describe(err);
+      console.error('[Contact] upload failed', err);
+      return _contactFailed(filename, csv);
+    });
+  }
 
-    jsPsychPipe.saveData(Platform.contactDatapipeId(), filename, csv)
-      .then(function (result) {
-        _contactStatus = pipeStatus(result);
-        _contactSaved  = (_contactStatus !== 'failed');
-        _contactReply  = _describe(result);
-        // Remembered in the stored progress, so a resumed session never
-        // uploads the contact file a second time.
-        if (typeof Progress !== 'undefined') Progress.noteContact(_contactSaved, filename);
-        console.log('[Contact] upload ' + _contactStatus, result);
-      })
-      .catch(function (err) {
-        _contactSaved = false;
-        _contactStatus = 'failed';
-        _contactReply = _describe(err);
-        console.error('[Contact] upload failed', err);
-      });
+  // For saving (save.js): what is left to do for the contact file, or null
+  // when nothing (no contact file, kept in the response file, or saved).
+  //   { filename, csv (this page only, else null), encrypted (stored
+  //     encrypted copy, or null), pending (the first upload has not
+  //     returned yet: a promise) }
+  function contactToSave() {
+    if (_contactSaved === true) return null;
+    var st = (typeof Progress !== 'undefined') ? Progress.storedContact() : null;
+    if (st && st.saved) return null;
+    if (_contactPending) {
+      return { filename: _contactPending.filename, csv: _contactPending.csv,
+               encrypted: (st && st.encrypted) || null,
+               pending: (_contactStatus === null && _contactPromise) ? _contactPromise : null };
+    }
+    if (st && st.filename && st.encrypted) {
+      return { filename: st.filename, csv: null, encrypted: st.encrypted, pending: null };
+    }
+    return null;
+  }
+  // save.js reports the contact file's outcome: 'datapipe' (saved at the
+  // end, step 1), 'apps_script' (step 2) or 'download' (step 3).
+  function contactSavedBy(route, reply) {
+    if (route === 'datapipe' || route === 'apps_script') {
+      _contactSaved = true;
+      _contactStatus = route === 'datapipe' ? 'saved' : 'apps_script';
+      if (typeof Progress !== 'undefined' && _contactPending) Progress.noteContact(true, _contactPending.filename);
+    } else {
+      _contactStatus = 'download';
+    }
+    if (reply) _contactReply = reply;
   }
 
   // =======================================================================
@@ -530,6 +583,8 @@ var ParticipantID = (function () {
     normalise:     normalise,
     fromURL:       fromURL,
     contactSaved:  contactSaved,
+    contactToSave: contactToSave,
+    contactSavedBy: contactSavedBy,
     contactReply:  contactReply,
     pipeSucceeded: pipeSucceeded,
     pipeStatus:    pipeStatus,

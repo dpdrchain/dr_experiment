@@ -13,7 +13,10 @@
  *                  later ("Data received..."). The experiment treats it as
  *                  saved (the SONA return still happens); check it on
  *                  Zenodo later.
- *   'save_failed'  when the save-failure (download) screen is shown.
+ *   'save_failed'  DataPipe (or Pavlovia) failed for good, as the encrypted
+ *                  copy is sent to the Apps Script instead (save.js, step 2).
+ *   'technical_stop'  the session stopped because images could not be
+ *                  shown (main.js), at that moment; the save events follow.
  *
  * At most one of each per session, never again after a reload (a mark in
  * browser storage, keyed to the session's start time and link).
@@ -30,7 +33,8 @@
  * participant ID, sona_id, link code, real file name or answers):
  *   event, phase (link_phase; null on dev.html without a code), group,
  *   slot, slot_source, experiment_version, stimulus_set, is_test, is_dev,
- *   session_start_time, saved_at | received_at | failed_at (by event),
+ *   session_start_time, saved_at | received_at | failed_at | stopped_at
+ *   (by event),
  *   session_duration_s, data_filename_masked
  * data_filename_masked is the uploaded file's exact name with the
  * participant identifier (sona_id or participant ID) replaced by "*****"
@@ -42,7 +46,8 @@
 var Notify = (function () {
   'use strict';
 
-  var EVENTS = { saved: 'saved_at', received: 'received_at', save_failed: 'failed_at' };
+  var EVENTS = { saved: 'saved_at', received: 'received_at', save_failed: 'failed_at',
+                 technical_stop: 'stopped_at' };
   var _sentNow = {};                 // this page: event -> true
 
   function url() {

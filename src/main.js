@@ -61,7 +61,7 @@
           initJsPsych, jsPsychHtmlKeyboardResponse, jsPsychSurveyText,
           jsPsychCallFunction, jsPsychFullscreen, jsPsychPreload,
           jsPsychHtmlButtonResponse, jsPsychSurveyLikert, jsPsychSurveyHtmlForm,
-          jsPsychPipe, jsPsychPavlovia, Notify */
+          jsPsychPipe, jsPsychPavlovia, Notify, SaveFlow */
 
 // NOTE: there is deliberately no on_finish here. The completion screen
 // waits for the participant to close the page, so the timeline never
@@ -82,12 +82,11 @@ var jsPsych = initJsPsych({
   },
 });
 
-// Holds whatever the save step reports back, so the completion screen can
-// show it.
-// status: 'saved' | 'queued' | 'failed' — DataPipe, see ParticipantID.pipeStatus()
-//         'pavlovia' — Pavlovia confirmed the upload (experiment RUNNING)
+// Pavlovia's upload (the DataPipe saving is in save.js, SAVE_RESULT below).
+// status: 'pavlovia' — Pavlovia confirmed the upload (experiment RUNNING)
 //         'pilot'    — Pavlovia pilot run: the CSV was downloaded to this
 //                      computer instead, nothing is stored on Pavlovia
+//         'failed'   — then save.js steps 2 and 3
 var UPLOAD_RESULT = { attempted: false, success: null, status: null, detail: '' };
 
 // What Pavlovia said when the session was opened.
@@ -139,7 +138,9 @@ function _buildPavloviaInit() {
 // its RESPONSES experiment for a condition (Platform.conditionId(): the
 // pilot or main experiment of its phase and group; the test responses
 // experiment for a test study code or dev.html). DataPipe's counter answers 0 to n - 1 and moves on, so
-// slot = condition + 1, and slot n uses row ((n - 1) mod 64) + 1 of the
+// slot = ((condition - offset) mod n) + 1, with the experiment's counter
+// offset (CONFIG.datapipe.slot_offsets, Platform.slotOffset(); 0 for the
+// test experiment), and slot n uses row ((n - 1) mod 64) + 1 of the
 // group's table.
 //
 // The request is the DataPipe plugin's own, jsPsychPipe.getCondition
@@ -207,13 +208,16 @@ function _buildConditionNode(onSlot) {
       var expId = Platform.conditionId();
       attempts++;
       _requestCondition(expId).then(function (c) {
-        Loader.setSlot(c + 1, 'datapipe', c);
+        var n = (CONFIG.datapipe || {}).conditions;
+        var off = Platform.slotOffset();
+        var slot = ((((c - off) % n) + n) % n) + 1;
+        Loader.setSlot(slot, 'datapipe', c, off);
         if (!Loader.assignment()) {
-          throw new Error('no assignment row for slot ' + (c + 1));
+          throw new Error('no assignment row for slot ' + slot);
         }
         Record.stampSlot(jsPsych);
-        console.log('[Condition] DataPipe condition ' + c + ' -> slot ' + (c + 1) +
-                    ' (row ' + Loader.assignmentRowNumber(c + 1) + ') from ' + expId + '.');
+        console.log('[Condition] DataPipe condition ' + c + ', offset ' + off + ' -> slot ' + slot +
+                    ' (row ' + Loader.assignmentRowNumber(slot) + ') from ' + expId + '.');
         onSlot();
         done({ condition_ok: true, condition_error: null,
                condition_experiment: expId, condition_attempt: attempts });
@@ -257,179 +261,173 @@ function _buildConditionNode(onSlot) {
 }
 
 // ---------------------------------------------------------------------------
-// Save nodes.
+// Saving (save.js: three steps; participants can never read their own
+// data).
 //
-// 'github'   -> DataPipe upload (DataPipe stores the file on Zenodo)
-// 'pavlovia' -> Pavlovia finish command
-// 'local'    -> a node below downloads the CSV to the participant's computer
+// 'github'   -> SaveFlow.run: DataPipe (retried for up to a minute), then
+//               the encrypted copy to the Apps Script, then an encrypted
+//               download
+// 'pavlovia' -> Pavlovia finish command; after a failure, steps 2 and 3
+// 'local'    -> the plaintext CSV is downloaded (localhost only: nothing is
+//               uploaded there, and no participant uses it)
+// The outcome is kept in SAVE_RESULT for the completion screen:
+//   { route: 'datapipe' | 'apps_script' | 'download' | 'pavlovia' | 'local',
+//     status, replies, appsReply, contact, downloads: [{ what, filename, text }] }
 // ---------------------------------------------------------------------------
-function _buildSaveNodes() {
-  var nodes = [];
+var SAVE_RESULT = null;
 
-  // Closing stamps, applied to every row before the data is serialised.
-  nodes.push({
-    type: jsPsychCallFunction,
-    func: function () {
-      // The saving step: the full-screen guard stops here (the experiment
-      // leaves full screen itself, and the final screens are exempt), and
-      // its totals go on every row.
-      FullscreenGuard.stop();
-      FullscreenGuard.stamp(jsPsych);
-      if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(function () {});
-      }
-      Record.stampSessionEnd(jsPsych, {
-        viewport_width_end:  window.innerWidth,
-        viewport_height_end: window.innerHeight,
-        // Whether the separate name/email upload succeeded. null when
-        // nothing was given, in local mode, or if it had not returned yet.
-        contact_saved:       ParticipantID.contactSaved(),
-        // The name the response file is saved under (with _resumed<n>
-        // when the session was resumed at this saving step).
-        data_filename:       Record.dataFilename(ParticipantID.get()),
-      });
-    },
+// The closing stamps, on every row, before any file is made.
+function _closingStamps() {
+  // The saving step: the full-screen guard stops here (the experiment
+  // leaves full screen itself, and the final screens are exempt), and its
+  // totals go on every row.
+  FullscreenGuard.stop();
+  FullscreenGuard.stamp(jsPsych);
+  if (document.fullscreenElement && document.exitFullscreen) {
+    document.exitFullscreen().catch(function () {});
+  }
+  Record.stampSessionEnd(jsPsych, {
+    viewport_width_end:  window.innerWidth,
+    viewport_height_end: window.innerHeight,
+    // Whether the separate name/email upload had succeeded by now. null
+    // when nothing was given, in local mode, or if it had not returned yet.
+    contact_saved:       ParticipantID.contactSaved(),
+    // The name the response file is saved under (with _resumed<n> when
+    // the session was resumed at this saving step).
+    data_filename:       Record.dataFilename(ParticipantID.get()),
   });
+}
 
+// Puts a screen up during the saving.
+function _showIn(el) {
+  return function (html) { if (el) el.innerHTML = html; };
+}
+
+// The saving for the platform. -> Promise of SAVE_RESULT. (Pavlovia's own
+// upload is a timeline node: see _buildSaveNodes; here only for a
+// technical stop, which goes straight to steps 2 and 3.)
+function _saveNow(show) {
+  var platform = Platform.name();
+  if (platform === 'local') {
+    jsPsych.data.addProperties({ save_route: 'local' });
+    var filename = Record.dataFilename(ParticipantID.get());
+    jsPsych.data.get().localSave('csv', filename);
+    if (CONFIG.debug) console.log('[Data] local CSV saved: ' + filename);
+    return Promise.resolve({ route: 'local', downloads: [], replies: [] });
+  }
+  if (platform === 'pavlovia') {
+    show(Loader.text().end.saving_retry);
+    return SaveFlow.fromStep2(jsPsych, { replies: ['technical stop: no Pavlovia upload outside the task'] });
+  }
+  return SaveFlow.run(jsPsych, show);
+}
+
+function _buildSaveNodes() {
+  var nodes = [{ type: jsPsychCallFunction, func: _closingStamps }];
   var platform = Platform.name();
 
-  // Local mode: nothing is uploaded, so the CSV is downloaded here, BEFORE
-  // the completion screen (which never ends by itself).
-  if (platform === 'local') {
+  if (platform !== 'pavlovia') {
     nodes.push({
       type: jsPsychCallFunction,
-      func: function () {
-        var filename = Record.dataFilename(ParticipantID.get());
-        jsPsych.data.get().localSave('csv', filename);
-        if (CONFIG.debug) console.log('[Data] local CSV saved: ' + filename);
+      async: true,
+      func: function (done) {
+        _saveNow(_showIn(jsPsych.getDisplayElement())).then(function (r) {
+          SAVE_RESULT = r;
+          done();
+        }, function (e) {
+          console.error('[Save] unexpected error', e);
+          SAVE_RESULT = { route: 'download', downloads: [], replies: [], error: String(e) };
+          done();
+        });
       },
+      data: { block: 'save' },
     });
+    return nodes;
   }
 
-  if (platform === 'github' && typeof jsPsychPipe === 'undefined') {
-    // The DataPipe plugin did not load (e.g. unpkg.com unreachable).
-    // Report a failed upload, so the completion screen offers the
-    // download-and-email fallback instead of the session stalling here.
-    nodes.push({
-      type: jsPsychCallFunction,
-      func: function () {
-        UPLOAD_RESULT.attempted = true;
-        UPLOAD_RESULT.success   = false;
-        UPLOAD_RESULT.status    = 'failed';
-        UPLOAD_RESULT.detail    = 'DataPipe plugin not loaded';
-        console.error('[DataPipe] plugin not loaded — nothing uploaded.');
-      },
-    });
-
-  } else if (platform === 'github') {
-    nodes.push({
-      type:          jsPsychPipe,
-      action:        'save',
-      // The responses experiment of the session's phase and group (test
-      // for dev.html and test codes).
-      experiment_id: function () { return Platform.datapipeId(); },
-      filename:      function () {
-        return Record.dataFilename(ParticipantID.get());
-      },
-      data_string:   function () { return jsPsych.data.get().csv(); },
-      // Shown while the file uploads. Replaces the plugin's English default
-      // so the Japanese version is covered, and says plainly not to close
-      // the page — closing it now is how a session gets lost.
-      wait_message:  Loader.text().end.saving,
-      on_finish: function (data) {
-        // Do NOT trust data.success: the plugin reports a network failure
-        // as success (it returns the Error object, which has no .error
-        // field). Success is judged from DataPipe's own reply instead.
-        UPLOAD_RESULT.attempted = true;
-        UPLOAD_RESULT.status    = ParticipantID.pipeStatus(data.result);
-        UPLOAD_RESULT.success   = (UPLOAD_RESULT.status !== 'failed');
-        // The notification (notify.js, fire and forget): 'saved' the moment
-        // DataPipe confirms, 'received' when it will upload to Zenodo later.
-        // A failure is notified when the download screen is shown.
-        if (UPLOAD_RESULT.status === 'saved') Notify.send('saved');
-        else if (UPLOAD_RESULT.status === 'queued') Notify.send('received');
-        try {
-          UPLOAD_RESULT.detail = JSON.stringify(data);
-        } catch (e) {
-          UPLOAD_RESULT.detail = String(data);
+  // Pavlovia: its own upload first (save_route 'pavlovia' set before).
+  nodes.push({
+    type: jsPsychCallFunction,
+    func: function () { jsPsych.data.addProperties({ save_route: 'pavlovia' }); },
+  });
+  nodes.push({
+    type: jsPsychPavlovia,
+    command: 'finish',
+    // Pavlovia builds the file name itself (jspsych-7-pavlovia-2021.12.js,
+    // left unchanged):
+    //   <project name>_<participantId>_SESSION_<YYYY-MM-DD_HHhMM.SS.mmm>.csv
+    // with the participant's LOCAL time. participantId is our name without
+    // .csv: <group>_<participant_id>_v5c_180_<Japan-time stamp>, so the
+    // group comes second, after Pavlovia's project name.
+    participantId: function () {
+      return Record.dataFilename(ParticipantID.get()).replace(/\.csv$/, '');
+    },
+    dataFilter: function (data) { return data; },
+    // The plugin shows its own English "Please wait..." while uploading.
+    // Replace it with the same saving screen as on GitHub, in the
+    // participant's language. (The plugin writes its message as soon as
+    // the upload starts; this runs straight after.)
+    on_start: function () {
+      setTimeout(function () {
+        if (document.getElementById('pavlovia-data-upload')) {
+          jsPsych.getDisplayElement().innerHTML = Loader.text().end.saving;
         }
-        console.log('[DataPipe] Response:', data);
-      },
-    });
-
-  } else if (platform === 'pavlovia') {
-    nodes.push({
-      type: jsPsychPavlovia,
-      command: 'finish',
-      // Pavlovia builds the file name itself (jspsych-7-pavlovia-2021.12.js,
-      // left unchanged):
-      //   <project name>_<participantId>_SESSION_<YYYY-MM-DD_HHhMM.SS.mmm>.csv
-      // with the participant's LOCAL time. participantId is our name without
-      // .csv: <group>_<participant_id>_v5c_180_<Japan-time stamp>, so the
-      // group comes second, after Pavlovia's project name.
-      participantId: function () {
-        return Record.dataFilename(ParticipantID.get())
-                     .replace(/\.csv$/, '');
-      },
-      dataFilter: function (data) { return data; },
-      // The plugin shows its own English "Please wait..." while uploading.
-      // Replace it with the same saving screen as on GitHub, in the
-      // participant's language. (The plugin writes its message as soon as
-      // the upload starts; this runs straight after.)
-      on_start: function () {
-        setTimeout(function () {
-          if (document.getElementById('pavlovia-data-upload')) {
-            jsPsych.getDisplayElement().innerHTML = Loader.text().end.saving;
-          }
-        }, 0);
-      },
-      completedCallback: function () {
-        UPLOAD_RESULT.attempted = true;
-        UPLOAD_RESULT.success   = true;
-        UPLOAD_RESULT.status    = PAVLOVIA.pilot ? 'pilot' : 'pavlovia';
-        // The notification (not in pilot mode: nothing is stored there).
-        if (!PAVLOVIA.pilot) Notify.send('saved');
-        console.log(PAVLOVIA.pilot
-          ? '[Pavlovia] Pilot run: the CSV was downloaded to this computer, ' +
-            'not stored on Pavlovia.'
-          : '[Pavlovia] Data uploaded and session closed.');
-      },
-      // Any failure (no session, upload refused, network): the completion
-      // screen offers the download-and-email fallback.
-      errorCallback: function (error) {
-        UPLOAD_RESULT.attempted = true;
-        UPLOAD_RESULT.success   = false;
-        UPLOAD_RESULT.status    = 'failed';
-        UPLOAD_RESULT.detail    = _describe(error);
-        console.error('[Pavlovia] Saving failed:', error);
-      },
-    });
-  }
-
+      }, 0);
+    },
+    completedCallback: function () {
+      UPLOAD_RESULT.attempted = true;
+      UPLOAD_RESULT.success   = true;
+      UPLOAD_RESULT.status    = PAVLOVIA.pilot ? 'pilot' : 'pavlovia';
+      // The notification (not in pilot mode: nothing is stored there).
+      if (!PAVLOVIA.pilot) Notify.send('saved');
+      console.log(PAVLOVIA.pilot
+        ? '[Pavlovia] Pilot run: the CSV was downloaded to this computer, ' +
+          'not stored on Pavlovia.'
+        : '[Pavlovia] Data uploaded and session closed.');
+    },
+    // Any failure (no session, upload refused, network): steps 2 and 3.
+    errorCallback: function (error) {
+      UPLOAD_RESULT.attempted = true;
+      UPLOAD_RESULT.success   = false;
+      UPLOAD_RESULT.status    = 'failed';
+      UPLOAD_RESULT.detail    = _describe(error);
+      console.error('[Pavlovia] Saving failed:', error);
+    },
+  });
+  nodes.push({
+    type: jsPsychCallFunction,
+    async: true,
+    func: function (done) {
+      if (UPLOAD_RESULT.success) {
+        SAVE_RESULT = { route: 'pavlovia', status: UPLOAD_RESULT.status, downloads: [], replies: [] };
+        done();
+        return;
+      }
+      _showIn(jsPsych.getDisplayElement())(Loader.text().end.saving_retry);
+      SaveFlow.afterPavloviaFailure(jsPsych, UPLOAD_RESULT.detail).then(function (r) {
+        SAVE_RESULT = r;
+        done();
+      });
+    },
+    data: { block: 'save' },
+  });
   return nodes;
 }
 
 // ---------------------------------------------------------------------------
 // Completion screen.
 //
-// Three outcomes, all in the participant's language:
+//   saved     (DataPipe, the Apps Script, Pavlovia; local mode) thanks, and
+//             for SONA the return to SONA
+//   download  saving fell back to the ENCRYPTED download (save.js, step 3):
+//             one button per file (responses, contact details); SONA: the
+//             way back appears once every file has been downloaded
 //
-//   saved     — thanks, confirmation the responses were saved (no contact
-//               sentence)
-//   failed    — the upload did not go through: a button downloads the CSV so
-//               the participant can email it, rather than the session being
-//               lost silently
-//   local     — dev/local mode: same as saved (the CSV was downloaded)
-//
-// In debug mode a box underneath reports the upload details. Set
-// CONFIG.debug = false before recruiting and participants never see it.
+// In debug mode a box underneath reports the saving. Set CONFIG.debug =
+// false before recruiting and participants never see it.
 // ---------------------------------------------------------------------------
 function _contactHTML() {
-  var c = CONFIG.researcher_contact || '';
-  if (/^[^@\s]+@[^@\s]+$/.test(c)) {
-    return '<a href="mailto:' + c + '">' + c + '</a>';
-  }
-  return c;
+  return Loader.contactHTML();
 }
 
 // Debug wording for an upload outcome.
@@ -442,8 +440,115 @@ function _statusHTML(status) {
   if (status === 'queued') return '<span class="ok">RECEIVED by DataPipe &mdash; ' +
                                   'Zenodo upload pending, DataPipe retries automatically. ' +
                                   'Check Zenodo in a few minutes.</span>';
+  if (status === 'exists') return '<span class="ok">SAVED (DataPipe: the file already ' +
+                                  'existed, from an earlier attempt of this page)</span>';
+  if (status === 'apps_script') return '<span class="ok">SENT ENCRYPTED to the Apps Script ' +
+                                       '(Google Drive and email)</span>';
+  if (status === 'download') return '<span class="fail">NOT SAVED: encrypted download offered</span>';
   if (status === 'failed') return '<span class="fail">FAILED</span>';
   return '<code>not attempted</code> (no name/email given, or still running)';
+}
+
+function _esc(s) {
+  return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+}
+
+// The download part of a screen (step 3): the instructions, one button per
+// file, and the text shown once every file has been downloaded.
+//   opts.sona  the SONA way back after the downloads
+function _downloadHTML(E, files, opts) {
+  var two = files.length > 1;
+  var html = (two ? E.fail_download_two : E.fail_download);
+  if (!files.length) html = E.fail_no_file;
+  html = Loader.withContact(html);
+  if (files.length) html += E.fail_keep_open;
+  files.forEach(function (f, i) {
+    html += '<p><button id="' + _downloadId(i) + '" class="calib-btn end-download">' +
+            (two ? E.fail_button_n.replace(/\{N\}/g, String(i + 1)) : E.fail_button) +
+            '</button></p>';
+  });
+  if (files.length) {
+    html += '<p id="end-download-done" class="hint" style="display:none">' +
+            (opts.sona ? (two ? E.fail_done_sona_two : E.fail_done_sona)
+                       : (two ? E.fail_done_two : E.fail_done)) +
+            '</p>';
+  }
+  if (opts.sona) {
+    html += '<div id="end-sona-after" style="display:none">' +
+            (two ? E.sona_after_download_two : E.sona_after_download) +
+            '<p><button id="end-sona" class="calib-btn">' + E.sona_button +
+            '</button></p>' + _sonaProgressHTML(E) + '</div>';
+  }
+  return html;
+}
+
+// The buttons: end-download (the first file), end-download-2 (the second).
+function _downloadId(i) { return i === 0 ? 'end-download' : 'end-download-' + (i + 1); }
+
+// Wires the download buttons; onAll() once every file has been downloaded.
+function _wireDownloads(files, onAll) {
+  var got = {};
+  files.forEach(function (f, i) {
+    var btn = document.getElementById(_downloadId(i));
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      SaveFlow.download(f);
+      got[i] = true;
+      if (Object.keys(got).length === files.length) {
+        var done = document.getElementById('end-download-done');
+        if (done) done.style.display = 'block';
+        if (onAll) onAll();
+      }
+    });
+  });
+}
+
+// The debug box about the saving.
+function _saveDebugHTML(r) {
+  var platform = Platform.name();
+  var html = '<hr><div class="debug-box">';
+  html += '<p><b>Debug &mdash; not shown to participants</b></p>';
+  html += '<p>Platform: <code>' + platform + '</code> (setting <code>' +
+          CONFIG.platform + '</code>), libraries: <code>' + Platform.libraries() + '</code></p>';
+  html += '<p>Participant: <code>' + _esc(ParticipantID.get() || 'none') + '</code>' +
+          (ParticipantID.isTest() ? ' (test session' + (Loader.isTestSona() ? ': SONA test account' : '') + ')' : '') + '</p>' +
+          '<p>Link: <code>' + _esc(Loader.linkId() || 'none (dev.html parameters)') +
+          '</code>' + (Loader.linkPhase() ? ', phase <code>' + Loader.linkPhase() +
+          '</code>' : '') + ', slot <code>' + Loader.slot() + '</code> from <code>' +
+          Loader.slotSource() + '</code>' + (Loader.datapipeCondition() !== null
+            ? ' (DataPipe condition ' + Loader.datapipeCondition() + ', offset ' + Loader.slotOffset() + ')' : '') +
+          ', DataPipe route <code>' + Platform.route() + '</code></p>' +
+          (Loader.isStudy() ? '<p>SONA: sona_id <code>' + _esc(Loader.sonaId()) +
+            '</code>, return to <code>' + _esc(_sonaURL() || 'none (no redirect)') +
+            '</code></p>' : '');
+  r = r || {};
+  html += '<p>Responses: save_route <code>' + _esc(r.route) + '</code>: ' +
+          _statusHTML(r.route === 'datapipe' ? r.status : (r.route === 'pavlovia' ? r.status : r.route)) + '</p>';
+  if (r.replies && r.replies.length) html += '<pre>DataPipe: ' + _esc(r.replies.join('\n')) + '</pre>';
+  if (r.appsReply) html += '<pre>Apps Script: ' + _esc(r.appsReply) + '</pre>';
+  if (Platform.contactStorage() === 'results_file') {
+    html += '<p>Name/email: kept in the response file (contact_storage <code>results_file</code>).</p>';
+  } else {
+    html += '<p>Contact upload (to ' + Platform.contactDatapipeId() + '): ' +
+            _statusHTML(ParticipantID.contactStatus()) + '</p>';
+    if (ParticipantID.contactReply()) html += '<pre>' + _esc(ParticipantID.contactReply()) + '</pre>';
+  }
+  if (platform === 'pavlovia') {
+    html += '<p>Pavlovia session: ' + (PAVLOVIA.opened
+              ? 'opened, experiment status <code>' + PAVLOVIA.status + '</code>'
+              : '<span class="fail">NOT opened</span>') + '</p>';
+    if (PAVLOVIA.error) html += '<pre>' + _esc(PAVLOVIA.error) + '</pre>';
+    if (UPLOAD_RESULT.detail) html += '<pre>' + _esc(UPLOAD_RESULT.detail) + '</pre>';
+  }
+  if (r.downloads && r.downloads.length) {
+    html += '<p>Encrypted downloads: ' + r.downloads.map(function (f) { return '<code>' + _esc(f.filename) + '</code>'; }).join(', ') + '</p>';
+  }
+  return html + '</div>';
+}
+
+function _saveFailed(r) {
+  return !!(r && (r.route === 'download' || (r.downloads && r.downloads.length) ||
+                  (r.contact && r.contact.route === 'download')));
 }
 
 function _buildCompletionNode() {
@@ -452,30 +557,17 @@ function _buildCompletionNode() {
     choices: 'NO_KEYS',
     stimulus: function () {
       var E = Loader.text().end;
-      var contact = _contactHTML();
-      var platform = Platform.name();
-      var failed = (platform !== 'local') &&
-                   !(UPLOAD_RESULT.attempted && UPLOAD_RESULT.success);
-      var html;
-
+      var r = SAVE_RESULT || { route: null, downloads: [] };
+      var failed = _saveFailed(r);
       var sona = !!_sonaURL();
+      var html;
       if (failed) {
-        html = '<div class="card end-card"><h2>' + E.fail_title + '</h2>' +
-               E.fail_body.replace(/\{CONTACT\}/g, contact) +
-               '<p><button id="end-download" class="calib-btn">' +
-               E.fail_button + '</button></p>' +
-               '<p id="end-download-done" class="hint" style="display:none">' +
-               (sona ? E.fail_done_sona : E.fail_done) + '</p>';
-        // SONA: the way back appears below the email instruction once the
-        // file has been downloaded (never automatically).
-        if (sona) {
-          html += '<div id="end-sona-after" style="display:none">' + E.sona_after_download +
-                  '<p><button id="end-sona" class="calib-btn">' + E.sona_button +
-                  '</button></p>' + _sonaProgressHTML(E) + '</div>';
-        }
+        var hasResponses = r.downloads.some(function (f) { return f.what === 'responses'; }) ||
+                           r.route === 'download';
+        html = '<div class="card end-card"><h2>' + (hasResponses ? E.fail_title : E.fail_title_contact) +
+               '</h2>' + E.fail_network + _downloadHTML(E, r.downloads, { sona: sona });
       } else {
-        // No contact sentence on the thank-you screen; the failure screen
-        // keeps the contact address.
+        // No contact sentence on the thank-you screen.
         html = '<div class="card end-card"><h2>' + E.title + '</h2>' +
                (sona ? E.body_sona : E.body);
         if (sona) {
@@ -483,77 +575,12 @@ function _buildCompletionNode() {
                   E.sona_button + '</button></p>' + _sonaProgressHTML(E);
         }
       }
-
       // The saving-status box: in debug mode, and always on the short test
       // link (dev.html, CONFIG.dev.show_save_status), whose runs check that
       // uploading works.
       if (CONFIG.debug || (window.DEV_MODE && CONFIG.dev && CONFIG.dev.show_save_status)) {
-        html += '<hr><div class="debug-box">';
-        html += '<p><b>Debug — not shown to participants</b></p>';
-        html += '<p>Platform: <code>' + platform + '</code> (setting <code>' +
-                CONFIG.platform + '</code>), libraries: <code>' +
-                Platform.libraries() + '</code></p>';
-        html += '<p>Participant: <code>' +
-                (ParticipantID.get() || 'none') + '</code>' +
-                (ParticipantID.isTest() ? ' (test session)' : '') + '</p>' +
-                '<p>Link: <code>' + (Loader.linkId() || 'none (dev.html parameters)') +
-                '</code>' + (Loader.linkPhase() ? ', phase <code>' + Loader.linkPhase() +
-                '</code>' : '') + ', slot <code>' + Loader.slot() + '</code> from <code>' +
-                Loader.slotSource() + '</code>' + (Loader.datapipeCondition() !== null
-                  ? ' (DataPipe condition ' + Loader.datapipeCondition() + ')' : '') +
-                ', DataPipe route <code>' + Platform.route() + '</code></p>' +
-                (Loader.isStudy() ? '<p>SONA: sona_id <code>' + Loader.sonaId() +
-                  '</code>, return to <code>' + (_sonaURL() || 'none (no redirect)') +
-                  '</code></p>' : '');
-        if (Platform.contactStorage() === 'results_file') {
-          html += '<p>Name/email: kept in the response file ' +
-                  '(contact_storage <code>results_file</code>), nothing sent ' +
-                  'to DataPipe.</p>';
-        } else {
-          html += '<p>Contact upload (to ' + Platform.contactDatapipeId() +
-                  '): ' + _statusHTML(ParticipantID.contactStatus()) + '</p>';
-        }
-        if (ParticipantID.contactReply()) {
-          html += '<pre>' + ParticipantID.contactReply()
-                    .replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>';
-        }
-
-        if (platform === 'pavlovia') {
-          html += '<p>Pavlovia session: ' + (PAVLOVIA.opened
-                    ? 'opened, experiment status <code>' + PAVLOVIA.status + '</code>'
-                    : '<span class="fail">NOT opened</span>') + '</p>';
-          if (PAVLOVIA.error) {
-            html += '<pre>' + PAVLOVIA.error.replace(/&/g, '&amp;')
-                                            .replace(/</g, '&lt;') + '</pre>';
-          }
-        }
-
-        if (platform === 'local') {
-          html += '<p>Local mode — CSV downloaded, nothing uploaded.</p>';
-        } else if (!UPLOAD_RESULT.attempted) {
-          html += '<p class="fail">No upload was attempted.</p>';
-        } else if (UPLOAD_RESULT.success) {
-          html += '<p>' + (platform === 'pavlovia' ? 'Responses' :
-                  'Responses upload (to ' + Platform.datapipeId() + ')') +
-                  ': ' + _statusHTML(UPLOAD_RESULT.status) + '</p>';
-        } else if (platform === 'pavlovia') {
-          html += '<p class="fail">Saving to Pavlovia FAILED. Check that the ' +
-                  'experiment is RUNNING (or PILOTING) on Pavlovia, that it ' +
-                  'has credits or a licence, and that config.json was ' +
-                  'created when it was activated.</p>';
-        } else {
-          html += '<p class="fail">Upload FAILED. Check that ' +
-                  '&ldquo;Enable data collection&rdquo; is switched on for ' +
-                  'experiment <code>' + Platform.datapipeId() +
-                  '</code> on the DataPipe dashboard.</p>';
-        }
-        if (UPLOAD_RESULT.detail) {
-          html += '<pre>' + UPLOAD_RESULT.detail.replace(/&/g, '&amp;')
-                                                .replace(/</g, '&lt;') + '</pre>';
-        }
-        html += '</div>';
+        html += _saveDebugHTML(r);
       }
-
       return html + '</div>';
     },
     on_load: function () {
@@ -561,21 +588,17 @@ function _buildCompletionNode() {
       // progress is deleted and the link and the typed ID are recorded as
       // having completed (not for a test code; no ID record for a
       // superuser ID).
-      var platform = Platform.name();
-      var failed = (platform !== 'local') &&
-                   !(UPLOAD_RESULT.attempted && UPLOAD_RESULT.success);
-      // The save-failure notification (notify.js, fire and forget), as the
-      // download screen is shown.
-      if (failed) Notify.send('save_failed');
+      var r = SAVE_RESULT || { downloads: [] };
+      var failed = _saveFailed(r);
       Progress.complete({ linkId: Loader.completionKey(), linkPhase: Loader.linkPhase(),
                           pid: ParticipantID.get(), superuser: ParticipantID.isSuperuser() },
                         failed ? 'failed' : 'saved');
 
       // SONA: back to the study's completion URL with the sona_id, ONLY
-      // after DataPipe has confirmed the responses (saved or queued):
+      // after the responses were saved (DataPipe, or the Apps Script):
       // automatically after redirect_delay_ms, or at once with the button.
-      // After a failed save, never automatically: the button appears once
-      // the participant has downloaded the file.
+      // After the encrypted download, never automatically: the button
+      // appears once every file has been downloaded.
       var sona = _sonaURL();
       var go = function () {
         Progress.guard(false);
@@ -587,19 +610,72 @@ function _buildCompletionNode() {
         var delay = (CONFIG.sona && CONFIG.sona.redirect_delay_ms) || 5000;
         setTimeout(go, delay);
       }
-
-      var btn = document.getElementById('end-download');
-      if (!btn) return;
-      btn.addEventListener('click', function () {
-        var filename = Record.dataFilename(ParticipantID.get());
-        jsPsych.data.get().localSave('csv', filename);
-        var done = document.getElementById('end-download-done');
-        if (done) done.style.display = 'block';
+      _wireDownloads(r.downloads || [], function () {
         var after = document.getElementById('end-sona-after');
         if (after) after.style.display = 'block';
       });
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// The technical stop (pairs.js calls it when main image trials fail:
+// CONFIG.technical_stop). The task ends at once (jsPsych.endExperiment, in
+// the blank after the failed trial), every row gets ended_early = true and
+// end_reason, the data so far are saved through the same three steps, and
+// the stop screen asks the participant to contact the researcher. NO return
+// to SONA. Remembered with the progress (Progress.stopNow): a reload goes
+// straight to the saving and the stop screen, and once it has been shown,
+// opening the link again shows the stop text (Progress.complete records
+// 'technical_stop', or 'technical_stop_download').
+// ---------------------------------------------------------------------------
+var STOPPED = null;
+
+function _technicalStop(reason, info) {
+  if (STOPPED) return;
+  STOPPED = { reason: reason, info: info || null };
+  // After the failed trial's row: the blank that follows it is running.
+  setTimeout(function () {
+    try { jsPsych.endExperiment(''); } catch (e) { console.warn('[Stop] endExperiment', e); }
+    _afterStop(reason, info, false);
+  }, 0);
+}
+
+// The stop text: problem, (saved), contact, as one paragraph.
+function _stopText(saved) {
+  var S = Loader.text().stop;
+  var gap = (Loader.language() === 'ja') ? '' : ' ';
+  return '<p>' + S.problem + (saved ? gap + S.saved : '') + gap +
+         Loader.withContact(S.contact) + '</p>';
+}
+
+function _afterStop(reason, info, fromReload) {
+  var el = jsPsych.getDisplayElement();
+  var show = _showIn(el);
+  jsPsych.data.addProperties({ ended_early: true, end_reason: reason });
+  if (info && info.position) Record.stampImageSummary(jsPsych, info.position);
+  if (!fromReload) Progress.stopNow(reason);
+  Progress.guard(true);
+  Notify.send('technical_stop');
+  _closingStamps();
+  _saveNow(show).then(function (r) { return r; }, function (e) {
+    console.error('[Stop] saving failed', e);
+    return { route: 'download', downloads: [], replies: [], error: String(e) };
+  }).then(function (r) {
+    SAVE_RESULT = r;
+    var E = Loader.text().end, S = Loader.text().stop;
+    var failed = _saveFailed(r);
+    var html = '<div class="card end-card stop-card"><h2>' + S.title + '</h2>' +
+               _stopText(!failed) + (failed ? _downloadHTML(E, r.downloads, { sona: false, stop: true }) : '');
+    if (CONFIG.debug || (window.DEV_MODE && CONFIG.dev && CONFIG.dev.show_save_status)) {
+      html += _saveDebugHTML(r);
+    }
+    show(html + '</div>');
+    Progress.complete({ linkId: Loader.completionKey(), linkPhase: Loader.linkPhase(),
+                        pid: ParticipantID.get(), superuser: ParticipantID.isSuperuser() },
+                      failed ? 'technical_stop_download' : 'technical_stop');
+    _wireDownloads(r.downloads || [], null);
+  });
 }
 
 // The line under the "Return to SONA" button: SONA's progress page
@@ -634,7 +710,7 @@ function _sonaURL() {
 function _runLinkScreen(kind, reason) {
   var L = Loader.text().link;
   var title = (kind === 'unchecked') ? L.unchecked_title : L.invalid_title;
-  var body  = (kind === 'unchecked') ? L.unchecked_body  : L.invalid_body;
+  var body  = Loader.withContact((kind === 'unchecked') ? L.unchecked_body : L.invalid_body);
   console.warn('[Main] link ' + kind + ': ' + reason + ' — session not started.');
   var debug = '';
   if (CONFIG.debug) {
@@ -657,10 +733,19 @@ function _runLinkScreen(kind, reason) {
 // This ID has already completed the study in this browser (index.html): the
 // completion message and nothing else. Nothing is recorded or uploaded.
 // ---------------------------------------------------------------------------
-function _completedScreen() {
+// After a technical stop the stop text instead (no SONA return), with
+// "Your answers so far have been saved" only when they were.
+function _completedScreen(kind) {
   return {
     type: jsPsychHtmlKeyboardResponse,
     stimulus: function () {
+      var rec = (kind === 'id') ? Progress.doneRecord('id', ParticipantID.get())
+                                : Progress.doneRecord('link', Loader.completionKey());
+      var outcome = (rec && rec.outcome) || '';
+      if (/^technical_stop/.test(outcome)) {
+        return '<div class="card end-card stop-card"><h2>' + Loader.text().stop.title + '</h2>' +
+               _stopText(outcome === 'technical_stop') + '</div>';
+      }
       return '<div class="card end-card">' + Loader.text().session.completed + '</div>';
     },
     choices: 'NO_KEYS',
@@ -822,7 +907,7 @@ function runExperiment(opts) {
   if (!window.DEV_MODE && doneKey && Loader.linkPhase() !== 'test' &&
       Progress.isLinkCompleted(doneKey)) {
     console.log('[Progress] link ' + doneKey + ' has already been completed.');
-    jsPsych.run([_completedScreen()]);
+    jsPsych.run([_completedScreen('link')]);
     return;
   }
 
@@ -839,8 +924,27 @@ function runExperiment(opts) {
   Progress.register('record', Record.state, Record.restore);
   Progress.register('words', WordsPhase.state, WordsPhase.restore);
   Progress.register('fullscreen', FullscreenGuard.state, FullscreenGuard.restore);
+  // The image-failure counts of the technical stop.
+  Progress.register('pairs', PairsPhase.state, PairsPhase.restore);
+  PairsPhase.setStopHandler(_technicalStop);
   // Restores the modules and the rows, before the timeline is built.
   Progress.start(jsPsych, key, stored, window.DEV_MODE ? _devConfig() : null);
+
+  // A session that had stopped (technical stop) and was reloaded before its
+  // stop screen: straight to the saving and the stop screen, never back to
+  // the task.
+  if (Progress.resuming() && Progress.stopped()) {
+    console.log('[Progress] this session had stopped (' + Progress.stopped() + '): saving.');
+    STOPPED = { reason: Progress.stopped(), info: null };
+    jsPsych.run([{
+      type: jsPsychHtmlKeyboardResponse,
+      stimulus: '',
+      choices: 'NO_KEYS',
+      data: { block: 'stop_resumed' },
+      on_load: function () { _afterStop(Progress.stopped(), null, true); },
+    }]);
+    return;
+  }
   if (Loader.isStudy() && Loader.slot() && !Loader.assignment()) {
     _runLinkScreen('invalid', 'no assignment row for group ' + Loader.group() +
                               ', stored slot ' + Loader.slot());
@@ -902,7 +1006,7 @@ function runExperiment(opts) {
   // ID, then stamp it.
   add(ParticipantID.buildNodes(jsPsych), 'id', true);
   add([{
-    timeline: [_completedScreen()],
+    timeline: [_completedScreen('id')],
     conditional_function: function () { return ParticipantID.alreadyCompleted(); },
   }], 'id');
   add([{
@@ -1054,9 +1158,13 @@ function _resumedTimeline(full, positions) {
 // Fatal error screen — shown when the data files cannot be loaded at all.
 // ---------------------------------------------------------------------------
 function _showFatal(message) {
-  var T = (typeof TEXT_EN !== 'undefined') ? TEXT_EN : null;
+  // In the participant's language when it can be told, else English.
+  var T = null;
+  try { T = Loader.text(); } catch (e) { T = null; }
+  if (!T || !T.error) T = (typeof TEXT_EN !== 'undefined') ? TEXT_EN : null;
   var title = T ? T.error.title : 'An error has occurred';
   var body  = T ? T.error.body  : '<p>The study could not start.</p>';
+  if (typeof Loader !== 'undefined' && Loader.withContact) body = Loader.withContact(body);
   var html  = '<div class="card"><h2>' + title + '</h2>' + body;
   if (CONFIG.debug && message) {
     html += '<div class="debug-box"><pre>' + message + '</pre></div>';
