@@ -801,7 +801,11 @@ var Validate = (function () {
        'end.body_sona', 'end.fail_done_sona', 'end.sona_body', 'end.sona_button',
        'end.sona_progress', 'end.sona_progress_link',
        'id.body_sona', 'id.id_label_sona', 'id.need_contact',
-       'end.sona_after_download',
+       'end.sona_after_download', 'end.sona_after_download_two', 'end.saving_retry',
+       'end.fail_title', 'end.fail_title_contact', 'end.fail_network', 'end.fail_download',
+       'end.fail_download_two', 'end.fail_keep_open', 'end.fail_no_file', 'end.fail_button', 'end.fail_button_n',
+       'end.fail_done', 'end.fail_done_two', 'end.fail_done_sona_two',
+       'stop.title', 'stop.problem', 'stop.saved', 'stop.contact',
        'condition.wait', 'condition.retry_title', 'condition.retry_body',
        'condition.retry_again', 'condition.retry_button'].forEach(function (k) {
         need(lang, 'TEXT.' + k, _get(T, k));
@@ -908,7 +912,8 @@ var Validate = (function () {
     // Hyphenated English words: rephrase where possible.
     var hy = [];
     _strings(TE, 'TEXT', [], []).concat(_strings(WE, 'WORDS', [], [])).forEach(function (s) {
-      if (HYPHENATED.test(s.value.replace(/<[^>]+>/g, ' '))) hy.push(s.path);
+      // Wi-Fi is the name of the thing, not a hyphenated word to rephrase.
+      if (HYPHENATED.test(s.value.replace(/<[^>]+>/g, ' ').replace(/Wi-Fi/g, 'WiFi'))) hy.push(s.path);
     });
     if (hy.length) {
       warnings.push('Hyphenated word in English text (rephrase if possible): ' +
@@ -1001,11 +1006,6 @@ var Validate = (function () {
       warnings.push('display.allow_scaling is ON. The registered design shows every ' +
                     'image at exactly ' + cfg.display.image_px + ' px.');
     }
-    if (!cfg.researcher_contact || /CHANGE_ME/.test(cfg.researcher_contact)) {
-      warnings.push('CONFIG.researcher_contact is still the placeholder. It appears ' +
-                    'on the upload-failure screen; set it ' +
-                    'before recruiting.');
-    }
     return { errors: errors, warnings: warnings };
   }
 
@@ -1088,6 +1088,159 @@ var Validate = (function () {
     } else if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(String(u))) {
       errors.push('CONFIG.notify.url "' + u + '" must be an Apps Script web app address: ' +
                   'https://script.google.com/macros/s/<id>/exec');
+    }
+    return { errors: errors, warnings: warnings };
+  }
+
+  // =======================================================================
+  // SAVING (save.js), the counter offsets, test SONA accounts, the image
+  // limit and the technical stop.
+  //   opts = { devMode }
+  // CONFIG.backup.public_key: missing or not a valid PUBLIC key is an error
+  // with debug off, a warning with debug on. A PRIVATE key is always an
+  // error. Checked without OpenPGP.js: the armor, its CRC-24 checksum and
+  // the packet tags (Node can run it too: tools/check_package.js).
+  // =======================================================================
+  var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  function _b64(text) {
+    var clean = String(text).replace(/[\s]/g, '');
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.length % 4) return null;
+    var out = [], buf = 0, bits = 0;
+    for (var i = 0; i < clean.length; i++) {
+      var c = clean.charAt(i);
+      if (c === '=') break;
+      buf = (buf << 6) | B64.indexOf(c);
+      bits += 6;
+      if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 0xff); }
+    }
+    return out;
+  }
+  function _crc24(bytes) {
+    var crc = 0xB704CE;
+    for (var i = 0; i < bytes.length; i++) {
+      crc ^= bytes[i] << 16;
+      for (var j = 0; j < 8; j++) {
+        crc <<= 1;
+        if (crc & 0x1000000) crc ^= 0x1864CFB;
+      }
+    }
+    return crc & 0xFFFFFF;
+  }
+  // The packet tags of an OpenPGP binary, or null if it cannot be read.
+  function _packetTags(b) {
+    var tags = [], i = 0;
+    while (i < b.length) {
+      var h = b[i];
+      if (!(h & 0x80)) return null;
+      var tag, len;
+      if (h & 0x40) {                              // new format
+        tag = h & 0x3f; i++;
+        var l1 = b[i];
+        if (l1 < 192) { len = l1; i += 1; }
+        else if (l1 < 224) { len = ((l1 - 192) << 8) + b[i + 1] + 192; i += 2; }
+        else if (l1 === 255) { len = ((b[i + 1] << 24) | (b[i + 2] << 16) | (b[i + 3] << 8) | b[i + 4]) >>> 0; i += 5; }
+        else return null;                          // partial lengths: not in a key
+      } else {                                     // old format
+        tag = (h >> 2) & 0x0f;
+        var lt = h & 3; i++;
+        if (lt === 0) { len = b[i]; i += 1; }
+        else if (lt === 1) { len = (b[i] << 8) | b[i + 1]; i += 2; }
+        else if (lt === 2) { len = ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0; i += 4; }
+        else return null;
+      }
+      tags.push(tag);
+      i += len;
+      if (i > b.length) return null;
+    }
+    return tags;
+  }
+  // '' when `armored` is a valid armored OpenPGP PUBLIC key, else why not.
+  function publicKeyProblem(armored) {
+    var t = String(armored || '').replace(/\r/g, '').trim();
+    if (!t) return 'it is empty';
+    if (/BEGIN PGP PRIVATE KEY BLOCK/.test(t)) return 'it is a PRIVATE key: never put a private key in the experiment';
+    var m = t.match(/^-----BEGIN PGP PUBLIC KEY BLOCK-----\n([\s\S]*?)\n-----END PGP PUBLIC KEY BLOCK-----$/);
+    if (!m) return 'it is not an armored public key (-----BEGIN PGP PUBLIC KEY BLOCK----- ... -----END PGP PUBLIC KEY BLOCK-----)';
+    var parts = m[1].split(/\n\n/);
+    var body = (parts.length > 1 ? parts.slice(1).join('\n') : parts[0]).trim().split('\n');
+    var crcLine = null;
+    if (body.length && /^=[A-Za-z0-9+/]{4}$/.test(body[body.length - 1])) crcLine = body.pop();
+    var bytes = _b64(body.join(''));
+    if (!bytes || !bytes.length) return 'its contents are not valid base64';
+    if (crcLine) {
+      var c = _b64(crcLine.slice(1));
+      var want = c ? ((c[0] << 16) | (c[1] << 8) | c[2]) : -1;
+      if (want !== _crc24(bytes)) return 'its checksum does not match (the key was changed or cut)';
+    }
+    var tags = _packetTags(bytes);
+    if (!tags) return 'its packets cannot be read';
+    if (tags.indexOf(5) !== -1 || tags.indexOf(7) !== -1) return 'it contains a PRIVATE key packet';
+    if (tags[0] !== 6) return 'it does not start with a public key packet';
+    // (Whether the key can encrypt is decided by OpenPGP.js when it
+    // encrypts; the experiment's tests use the configured key.)
+    return '';
+  }
+
+  function checkBackup(cfg, opts) {
+    var errors = [], warnings = [];
+    var strict = !cfg.debug;
+    var Bk = cfg.backup || {};
+    var why = publicKeyProblem(Bk.public_key);
+    if (why) {
+      var msg = 'CONFIG.backup.public_key: ' + why + '. The encrypted backup copies (save.js, ' +
+                'steps 2 and 3) need the researcher\'s armored PUBLIC key (SETUP.md, "The public key").';
+      if (/PRIVATE/.test(why) || strict) errors.push(msg); else warnings.push(msg + ' (An error with debug off.)');
+    }
+    ['retry_every_ms', 'retry_for_ms', 'attempt_timeout_ms', 'apps_script_timeout_ms'].forEach(function (k) {
+      if (!(typeof Bk[k] === 'number' && Bk[k] >= 0)) {
+        errors.push('CONFIG.backup.' + k + ' must be a number of milliseconds (it is ' + Bk[k] + ').');
+      }
+    });
+    if (!(cfg.notify && cfg.notify.url)) {
+      warnings.push('CONFIG.notify.url is empty: if DataPipe fails, the encrypted copy cannot be sent ' +
+                    'to the Apps Script (save.js, step 2); the participant goes straight to the ' +
+                    'encrypted download.');
+    }
+
+    var n = cfg.datapipe && cfg.datapipe.conditions;
+    var O = (cfg.datapipe && cfg.datapipe.slot_offsets) || {};
+    ['pilot', 'main'].forEach(function (phase) {
+      ['participant', 'control'].forEach(function (g) {
+        var v = O[phase] && O[phase][g];
+        var max = (typeof n === 'number' && n > 0) ? n - 1 : 127;
+        if (!(typeof v === 'number' && Math.floor(v) === v && v >= 0 && v <= max)) {
+          errors.push('CONFIG.datapipe.slot_offsets.' + phase + '.' + g + ' must be a whole number ' +
+                      'from 0 to ' + max + ' (it is ' + v + ').');
+        } else if (v > 0) {
+          warnings.push('CONFIG.datapipe.slot_offsets.' + phase + '.' + g + ' is ' + v + ': DataPipe ' +
+                        'condition ' + v + ' gives slot 1.');
+        }
+      });
+    });
+
+    var ids = cfg.sona && cfg.sona.test_ids;
+    if (ids !== undefined && !(Array.isArray(ids) && ids.every(function (x) {
+      return typeof x === 'string' && /^[A-Za-z0-9]{1,12}$/.test(x);
+    }))) {
+      errors.push('CONFIG.sona.test_ids must be a list of SONA IDs as strings (1 to 12 letters or ' +
+                  'digits), e.g. [\'24722\', \'17411\'].');
+    }
+
+    var f = cfg.timing && cfg.timing.image_fail_ms;
+    if (!(typeof f === 'number' && f > 0)) {
+      errors.push('CONFIG.timing.image_fail_ms must be a positive number of milliseconds (10000): ' +
+                  'an image trial whose images are not shown by then is skipped.');
+    }
+    var S = cfg.technical_stop || {};
+    ['images_failed_in_a_row', 'images_failed_per_block'].forEach(function (k) {
+      if (!(typeof S[k] === 'number' && Math.floor(S[k]) === S[k] && S[k] >= 1)) {
+        errors.push('CONFIG.technical_stop.' + k + ' must be a whole number of 1 or more (it is ' + S[k] + ').');
+      }
+    });
+    var c = cfg.researcher_contact;
+    if (!c || /CHANGE_ME/.test(c) || !/^[^@\s"<>]+@[^@\s"<>]+\.[^@\s"<>]+$/.test(c)) {
+      (strict ? errors : warnings).push('CONFIG.researcher_contact "' + c + '" must be the email address ' +
+                                        'participants are asked to contact ({CONTACT}).');
     }
     return { errors: errors, warnings: warnings };
   }
@@ -1239,6 +1392,7 @@ var Validate = (function () {
     _checkPlatform(P, errors, warnings);
     add(checkDataPipe(CONFIG, { devMode: !!window.DEV_MODE }));
     add(checkNotify(CONFIG));
+    add(checkBackup(CONFIG, { devMode: !!window.DEV_MODE }));
 
     // --- Summary ---------------------------------------------------------
     // (The practice values throw when design.json lacks them; that is
@@ -1395,6 +1549,8 @@ var Validate = (function () {
     checkLinkCodes: checkLinkCodes,
     checkDataPipe: checkDataPipe,
     checkNotify:   checkNotify,
+    checkBackup:   checkBackup,
+    publicKeyProblem: publicKeyProblem,
     checkImageNames: checkImageNames,
   };
 })();

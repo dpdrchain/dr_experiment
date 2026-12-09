@@ -137,6 +137,17 @@ var Loader = (function () {
     return (lang === 'ja') ? 'ja' : 'en';
   }
   function text()     { return (_activeLanguage() === 'ja') ? TEXT_JA : TEXT_EN; }
+
+  // CONFIG.researcher_contact as a mailto link (or as written, if it is not
+  // an email address), and a text with {CONTACT} replaced by it.
+  function contactHTML() {
+    var c = (typeof CONFIG !== 'undefined' && CONFIG.researcher_contact) || '';
+    if (/^[^@\s"<>]+@[^@\s"<>]+$/.test(c)) return '<a href="mailto:' + c + '">' + c + '</a>';
+    return String(c).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  }
+  function withContact(html) {
+    return String(html === undefined || html === null ? '' : html).replace(/\{CONTACT\}/g, contactHTML());
+  }
   function words()    { return (_activeLanguage() === 'ja') ? WORDS_JA : WORDS_EN; }
   function language() { return _activeLanguage(); }
 
@@ -180,6 +191,14 @@ var Loader = (function () {
     if (v === null || v === '') return 'no sona_id in the link (a study code needs one)';
     if (!SONA_ID_RE.test(v)) return 'sona_id is not 1 to 12 letters or digits';
     return '';
+  }
+
+  // A SONA test account (CONFIG.sona.test_ids) on a study code: the
+  // session runs exactly like a real one, but is marked is_test.
+  function isTestSona() {
+    var ids = (CONFIG.sona && CONFIG.sona.test_ids) || [];
+    var id = sonaId();
+    return !!id && ids.map(String).indexOf(String(id)) !== -1;
   }
 
   // The ONE study code allowed to run the short SONA test
@@ -232,10 +251,13 @@ var Loader = (function () {
   // Leading zeros are allowed ('007' is slot 7).
   // -----------------------------------------------------------------------
   // A study-code session's slot, set once DataPipe has answered (main.js),
-  // or restored from the stored progress: { slot, source, condition }.
+  // or restored from the stored progress: { slot, source, condition,
+  // offset } (offset: the counter offset applied, CONFIG.datapipe.
+  // slot_offsets; 0 for the test experiment).
   var _assigned = null;
-  function setSlot(n, source, condition) {
-    _assigned = { slot: n, source: source, condition: (condition === undefined) ? null : condition };
+  function setSlot(n, source, condition, offset) {
+    _assigned = { slot: n, source: source, condition: (condition === undefined) ? null : condition,
+                  offset: (offset === undefined) ? null : offset };
   }
   function slotState() { return _assigned; }
   function restoreSlot(st) {
@@ -250,6 +272,12 @@ var Loader = (function () {
   }
   function datapipeCondition() {
     return (isStudy() && _assigned) ? _assigned.condition : null;
+  }
+  // The counter offset applied to this session's slot, or null when the
+  // slot did not come from DataPipe's counter.
+  function slotOffset() {
+    if (!(isStudy() && _assigned && _assigned.source === 'datapipe')) return null;
+    return (typeof _assigned.offset === 'number') ? _assigned.offset : 0;
   }
 
   function slot() {
@@ -639,6 +667,10 @@ var Loader = (function () {
     restoreSlot:         restoreSlot,
     slotSource:          slotSource,
     datapipeCondition:   datapipeCondition,
+    slotOffset:          slotOffset,
+    contactHTML:         contactHTML,
+    withContact:         withContact,
+    isTestSona:          isTestSona,
     codesFile:           codesFile,
   };
 })();

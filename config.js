@@ -132,9 +132,21 @@ var CONFIG = {
       contact:     '[MAIN CONTACT ID]',
     },
     // The number of conditions set on every responses experiment's
-    // condition assignment: slot = condition + 1 (1 to 128), and slot n
-    // uses row ((n - 1) mod 64) + 1 of the group's assignment table.
+    // condition assignment: slot = ((condition - offset) mod 128) + 1
+    // (1 to 128, offset below), and slot n uses row ((n - 1) mod 64) + 1
+    // of the group's assignment table.
     conditions: 128,
+    // The counter offset of each REAL responses experiment, 0 to 127.
+    // DataPipe's counter cannot be reset, and testing through the real
+    // pilot or main links uses up numbers. After the last test (which must
+    // be completed), set the experiment's offset to that test's
+    // datapipe_condition + 1, before anyone else opens the link: the first
+    // real participant then gets slot 1 (SETUP.md, "The counter offset").
+    // Recorded as slot_offset on every row. The test experiment has none.
+    slot_offsets: {
+      pilot: { participant: 0, control: 0 },
+      main:  { participant: 0, control: 0 },
+    },
     // Milliseconds to wait for DataPipe's reply to a condition request
     // before showing the "try again" screen.
     condition_timeout_ms: 20000,
@@ -213,6 +225,14 @@ var CONFIG = {
     // refused. Must be a test study code ('test_<group>_study'), or '' for
     // none. tools/make_links.py --sona --dev-short N writes its link.
     short_test_link_id: 'test_participant_study',
+
+    // SONA IDs of TEST accounts. A session on a real link (pilot or main)
+    // whose sona_id is in this list runs exactly like a real one (the real
+    // DataPipe experiments, the real counter, the real upload and the real
+    // return to SONA), but every row says is_test = true, and its
+    // notification subject starts with [TEST]. Its files sit in the real
+    // deposit: leave them out of the analysis by is_test (and by these IDs).
+    test_ids: ['24722', '17411'],
   },
 
   // -----------------------------------------------------------------------
@@ -326,13 +346,54 @@ var CONFIG = {
 
 
   // -----------------------------------------------------------------------
-  // Researcher contact, shown only on the error screen if the upload fails
-  // (the thank-you screen has no contact sentence).
-  //
-  // CHANGE THIS before recruiting, to a neutral institutional address. validate.js warns while it still holds
-  // the placeholder.
+  // Researcher contact ({CONTACT} in the texts, a mailto link): on every
+  // screen that asks the participant to contact the researcher (invalid
+  // link, link not checked, images not loaded, error, slot request,
+  // technical stop, encrypted download). Not on the thank-you screen.
   // -----------------------------------------------------------------------
-  researcher_contact: 'CHANGE_ME@example.com',
+  researcher_contact: 'dpdr.chain@gmail.com',
+
+  // -----------------------------------------------------------------------
+  // Saving (src/save.js): three steps, for the normal end and for a
+  // technical stop. Participants can never read their own data.
+  //   1. DataPipe; if the upload fails, again every retry_every_ms for up
+  //      to retry_for_ms ("Your responses are being saved..."). The answers
+  //      stay stored in the browser meanwhile.
+  //   2. If DataPipe still fails: the file is ENCRYPTED in the browser with
+  //      public_key (OpenPGP.js) and posted to the Apps Script
+  //      (CONFIG.notify.url), which keeps it in Google Drive and emails it.
+  //      Its reply must confirm it.
+  //   3. If that fails too: the SAME data, encrypted, is offered as a
+  //      download (.csv.asc) to email to {CONTACT}. Never the plaintext.
+  // public_key: the researcher's armored PUBLIC key (never a private key).
+  // Its fingerprint: 5450 7DFD EE4D 809B 3EF6 5366 0FB8 492D 24AA B71D.
+  // validate.js: an error when it is missing or not a valid public key
+  // (debug off), a warning with debug on.
+  // -----------------------------------------------------------------------
+  backup: {
+    public_key: [
+      '-----BEGIN PGP PUBLIC KEY BLOCK-----',
+      '',
+      'mDMEaxjVQxYJKwYBBAHaRw8BAQdAAYUoaIb9thCJjUVbT8UD4qyhLyKxxqz2g9Fn',
+      'p4VbeCW0Sk1hcmlvIFphcmNvIChkcl9leHBlcmltZW50IC0gZGF0YSBiYWNrdXAp',
+      'IDxtYXJpb3phcmNvQGNoYWluLmhva3VkYWkuYWMuanA+iJAEExYKADgWIQRUUH39',
+      '7k2Amz72U2YPuEktJKq3HQUCaxjVQwIbAwULCQgHAgYVCgkICwIEFgIDAQIeAQIX',
+      'gAAKCRAPuEktJKq3Hfo5AQDQzZGlLsuwY/yeBAfPwllHYUFMhsGHkiyyhrXROGkk',
+      'AgD/dvYpTwp38AAW/KriNJ1M25KkeXU290Lmh1+01IdpBQW4OARrGNVDEgorBgEE',
+      'AZdVAQUBAQdArgEakCoiLxt8EhkbNtLAr/POFwy8k1Aiw1f+H++qfTADAQgHiHgE',
+      'GBYKACAWIQRUUH397k2Amz72U2YPuEktJKq3HQUCaxjVQwIbDAAKCRAPuEktJKq3',
+      'Hf2BAQDK6GYdmrCy01WpCkft2Bu+jgNk0MogBNSLGwbRhVUGzwD/YNY8Vu28y+7L',
+      'nxund0NYvYzymL4Hqv2F7q8NJ9QIEgs=',
+      '=ocqS',
+      '-----END PGP PUBLIC KEY BLOCK-----',
+    ].join('\n'),
+    retry_every_ms:  10000,
+    retry_for_ms:    60000,
+    // One DataPipe attempt gives up after this long.
+    attempt_timeout_ms: 20000,
+    // The Apps Script (step 2) gives up after this long.
+    apps_script_timeout_ms: 30000,
+  },
 
   // -----------------------------------------------------------------------
   // Response keys.
@@ -661,6 +722,25 @@ var CONFIG = {
     // The fixed rest between the two blocks. A countdown is shown, and
     // Continue appears only when it reaches zero.
     rest_ms: 60000,
+
+    // An image trial whose two images are still not shown this long after
+    // the trial screen appeared is skipped: the next trial starts, and the
+    // row says images_failed = true, with no response (main and practice
+    // trials; catch trials show no images).
+    image_fail_ms: 10000,
+  },
+
+  // -----------------------------------------------------------------------
+  // The technical stop: when MAIN image trials fail (images_failed) this
+  // many times in a row (catch trials in between do not break the run),
+  // or this many times in one block, the session stops: the data so far
+  // are saved (ended_early = true, end_reason = 'images_failed'), the stop
+  // screen asks the participant to contact the researcher, and there is
+  // NO return to SONA. Practice trials do not count.
+  // -----------------------------------------------------------------------
+  technical_stop: {
+    images_failed_in_a_row: 3,
+    images_failed_per_block: 5,
   },
 
   // -----------------------------------------------------------------------
