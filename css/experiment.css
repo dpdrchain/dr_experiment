@@ -252,6 +252,11 @@ body.allow-scaling .stim-panel {
   user-select: none;
 }
 
+/* An image prepared for the trial but not shown yet: hidden until both
+   images of the pair are decoded, then both are shown in the same step
+   (src/phases/pair-images.js). Its frame (the panel) stays visible. */
+.stim-panel img.stim-img-waiting { visibility: hidden; }
+
 /* --- Preload progress bar ---------------------------------------------- */
 
 .jspsych-preload-progress-bar-container {
@@ -608,11 +613,21 @@ body.allow-scaling .stim-panel {
   border: 1px solid #bbb;
   border-radius: 4px;
 }
+/* A field that cannot be edited (the SONA ID in a SONA session): visibly
+   so, greyed. */
+.contact-fields input[readonly] {
+  background: #eee;
+  color: #555;
+  border-style: dashed;
+  cursor: not-allowed;
+}
 
 /* --- End of session ------------------------------------------------------ */
 
 .end-card { max-width: 600px; }
 .end-card a { color: #4a6fa5; }
+/* The line under the "Return to SONA" button: the progress page. */
+.end-card .sona-progress { font-size: .9rem; color: #555; }
 
 .contact-fields .field-hint {
   display: block;

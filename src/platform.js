@@ -19,12 +19,27 @@
  *       loads, because it decides whether the DataPipe plugin is loaded —
  *       a dev session switched to 'local' on Pavlovia keeps it.
  *
- *   Platform.datapipeId()      the DataPipe experiment for the responses
- *   Platform.contactDatapipeId()   ... and for the contact file
- *       dev.html: ALWAYS the test experiments (CONFIG.datapipe.
- *       test_experiment_id, CONFIG.contact_datapipe.test_experiment_id),
- *       index.html: ALWAYS experiment_id. (Pavlovia has no DataPipe: its
- *       responses go to the Pavlovia project, as before.)
+ *   Platform.route()           'test' | 'pilot' | 'main': whose DataPipe
+ *       experiments this session uses (CONFIG.datapipe):
+ *         'test'  every dev.html session; a test code (individual or
+ *                 study)
+ *         'pilot' / 'main'  the phase of the link's code
+ *   Platform.datapipeId()      the DataPipe experiment for the responses:
+ *       test.responses, or <phase>.<group>
+ *   Platform.contactDatapipeId()   ... for the contact file: test.contact,
+ *       or <phase>.contact
+ *   Platform.conditionId()     the experiment a study-code session asks for
+ *       its condition (slot): its responses experiment, the same as
+ *       datapipeId(). (Pavlovia has no DataPipe: its responses go to the
+ *       Pavlovia project, as before, and a study code is refused there.)
+ *   Platform.completionURL()   where the session returns to SONA, or null:
+ *       a study code with a sona_id, DataPipe (GitHub Pages) only: a pilot
+ *       or main study code (index.html) to the completion URL of its SONA
+ *       study (CONFIG.sona.completion_urls); the short SONA test
+ *       (Loader.isSonaShortTest(), dev.html only) to the test URL (empty:
+ *       no redirect). Nothing else: the other test study code never
+ *       returns to SONA, on index.html or dev.html. The sona_id is added
+ *       by main.js.
  *
  *   Platform.libraries()       'bundled' | 'pavlovia'
  *       The copy actually loaded. 'pavlovia' (Pavlovia's own lib/vendors/)
@@ -79,13 +94,36 @@ var Platform = (function () {
     return (_loadPlatform === 'pavlovia') ? 'results_file' : 'datapipe';
   }
 
+  function route() {
+    if (window.DEV_MODE) return 'test';
+    var phase = (typeof Loader !== 'undefined') ? Loader.linkPhase() : null;
+    return (phase === 'pilot' || phase === 'main') ? phase : 'test';
+  }
+
   function datapipeId() {
-    var d = CONFIG.datapipe || {};
-    return window.DEV_MODE ? (d.test_experiment_id || '') : (d.experiment_id || '');
+    var d = CONFIG.datapipe || {}, r = route();
+    if (r === 'test') return (d.test && d.test.responses) || '';
+    var g = (typeof Loader !== 'undefined') ? Loader.group() : null;
+    return (d[r] && g && d[r][g]) || '';
   }
   function contactDatapipeId() {
-    var d = CONFIG.contact_datapipe || {};
-    return window.DEV_MODE ? (d.test_experiment_id || '') : (d.experiment_id || '');
+    var d = CONFIG.datapipe || {}, r = route();
+    if (r === 'test') return (d.test && d.test.contact) || '';
+    return (d[r] && d[r].contact) || '';
+  }
+  function conditionId() { return datapipeId(); }
+
+  function completionURL() {
+    if (name() !== 'github') return null;
+    if (typeof Loader === 'undefined' || !Loader.isStudy() || !Loader.sonaId()) return null;
+    var u = (CONFIG.sona && CONFIG.sona.completion_urls) || {};
+    // The test completion URL: the short SONA test only.
+    if (Loader.isSonaShortTest()) return u.test ? String(u.test) : null;
+    if (window.DEV_MODE) return null;
+    var r = route();
+    if (r === 'test') return null;
+    var url = u[r] && u[r][Loader.group()];
+    return url ? String(url) : null;
   }
 
   function libraries() {
@@ -156,8 +194,11 @@ var Platform = (function () {
     name:                name,
     loadPlatform:        function () { return _loadPlatform; },
     contactStorage:      contactStorage,
+    route:               route,
     datapipeId:          datapipeId,
     contactDatapipeId:   contactDatapipeId,
+    conditionId:         conditionId,
+    completionURL:       completionURL,
     libraries:           libraries,
     isPavloviaPilotLink: isPavloviaPilotLink,
     loaded:              function () { return _loaded.slice(); },

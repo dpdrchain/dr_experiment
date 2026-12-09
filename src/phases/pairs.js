@@ -31,6 +31,18 @@
  * pair is recorded as block 'pairs'. Trials are self-paced: no time limit,
  * no minimum response time.
  *
+ * THE TWO IMAGES (pair-images.js): when the fixation appears, the coming
+ * pair is loaded and decoded (PairImages.prepare). The fixation always
+ * lasts CONFIG.timing.fixation_ms. The trial screen (jsPsychPairChoice)
+ * shows the question and the two frames, and both images together as soon
+ * as both are decoded (normally at once); keys count, and rt runs, from
+ * that moment. The feedback screens re-use the same decoded images; after
+ * the trial's last screen showing them they are released. Each image-trial
+ * row records, on the session clock (Record.sessionTs): prev_trial_end_ts,
+ * fixation_start_ts, trial_screen_ts, images_shown_ts, response_ts, and
+ * rt_from_trial_start, images_ready_ms, images_ready_before_trial,
+ * images_decode_gap_ms, images_reveal_mode (DATA_DICTIONARY.md, section 7).
+ *
  * CATCH trials show no images (catch_mode 'no_images') — see _catchNodes().
  * Their targets come from design.json (catch.targets_by_block_position),
  * the k-th catch row of a block getting the block's k-th target, so the
@@ -66,6 +78,22 @@ var PairsPhase = (function () {
   // Rendered size of the panels on the most recent trial, captured in
   // on_load. Confirms per trial that the images displayed at image_px.
   var _lastPanel = null;
+
+  // Session-clock times (Record.sessionTs) for the image-trial rows:
+  //   _fixStart  the current trial's fixation appeared
+  //   _lastEnd   { key: '<block position>|<phase>', ts } the previous
+  //              trial's last screen ended (its blank, or a catch trial's
+  //              response). prev_trial_end_ts is empty for the first trial
+  //              of a block's practice or main trials, and for the first
+  //              trial after a reload.
+  var _fixStart = null;
+  var _lastEnd  = null;
+
+  function _endKey(ctx) { return ctx.position + '|' + ctx.phase; }
+  function _markTrialEnd(ctx) { _lastEnd = { key: _endKey(ctx), ts: Record.sessionTs() }; }
+  function _prevTrialEnd(ctx) {
+    return (_lastEnd && _lastEnd.key === _endKey(ctx)) ? _lastEnd.ts : null;
+  }
 
   // -----------------------------------------------------------------------
   // Developer trial label. Only on dev.html (window.DEV_MODE) with
@@ -306,6 +334,7 @@ var PairsPhase = (function () {
           _clearLabel();
           Record.finishCatchTrial(data);
           Record.markTaskEnd();
+          _markTrialEnd(ctx);
         },
       },
     ];
@@ -344,12 +373,18 @@ var PairsPhase = (function () {
     var feedback = (mode && mode.feedback) || '';
     var chosenOnly = (feedback === 'chosen_only');
 
+    // The fixation: exactly CONFIG.timing.fixation_ms. As it starts, the
+    // pair is loaded and decoded (pair-images.js).
     nodes.push({
       type: jsPsychHtmlKeyboardResponse,
       stimulus: '<div class="fixation">+</div>',
       choices: 'NO_KEYS',
       trial_duration: CONFIG.timing.fixation_ms,
       data: { block: 'fixation', block_position: ctx.position },
+      on_start: function () {
+        PairImages.prepare(Loader.imageURL(row.left_path), Loader.imageURL(row.right_path));
+      },
+      on_load: function () { _fixStart = Record.sessionTs(); },
     });
 
     var data = Record.pairTrialData(row, ctx);
@@ -357,12 +392,14 @@ var PairsPhase = (function () {
     data.feedback_display  = feedback;
     data.arrows_shown      = arrows;
 
+    // The trial screen: the question and the two frames; both images shown
+    // together once decoded, keys from then on (pair-images.js).
     nodes.push({
-      type: jsPsychHtmlKeyboardResponse,
+      type: jsPsychPairChoice,
       stimulus: trialHTML(prompt(ctx.episode), row.left_path, row.right_path,
                           { arrows: arrows }),
       choices: [CONFIG.keys.left, CONFIG.keys.right],
-      // No trial_duration: responses are self-paced, with no timeout.
+      // No time limit: responses are self-paced, with no timeout.
       data: data,
       on_load: function () {
         Record.markTaskStart();
@@ -376,8 +413,12 @@ var PairsPhase = (function () {
       },
       on_finish: function (d) {
         d.panel_rendered_px = _lastPanel;
+        d.prev_trial_end_ts = _prevTrialEnd(ctx);
+        d.fixation_start_ts = _fixStart;
         Record.finishPairTrial(d);
         Record.markTaskEnd();
+        // No feedback screen: this was the last screen showing the pair.
+        if (!feedback) PairImages.release();
       },
     });
 
@@ -390,6 +431,10 @@ var PairsPhase = (function () {
       choices: 'NO_KEYS',
       trial_duration: CONFIG.timing.blank_ms,
       data: { block: 'blank', block_position: ctx.position },
+      on_finish: function () {
+        PairImages.release();     // (already released; kept as a safeguard)
+        _markTrialEnd(ctx);
+      },
     });
 
     return nodes;
@@ -423,7 +468,12 @@ var PairsPhase = (function () {
       trial_duration: CONFIG.timing.practice_feedback_ms,
       data: { block: 'practice_feedback', block_position: ctx.position,
               feedback_display: 'outline' },
-      on_load: function () { _showLabel(label); },
+      // The same decoded images as on the trial screen, both at once.
+      on_load: function () {
+        PairImages.attach(jsPsych.getDisplayElement(), false);
+        _showLabel(label);
+      },
+      on_finish: function () { PairImages.release(); },
     };
   }
 
@@ -449,9 +499,13 @@ var PairsPhase = (function () {
       data: { block: 'practice_feedback', block_position: ctx.position,
               feedback_display: 'chosen_only' },
       on_load: function () {
+        // The same decoded image as on the trial screen (the other one is
+        // in its hidden panel).
+        PairImages.attach(jsPsych.getDisplayElement(), false);
         _reservePrompt([prompt(ctx.episode), firstFeedback(ctx.episode)]);
         _showLabel(label);
       },
+      on_finish: function () { PairImages.release(); },
     };
   }
 

@@ -2,7 +2,9 @@
  * main.js — assembles the timeline and runs it.
  *
  * Before anything: the GROUP and the SLOT must come from the link. On
- * index.html the link carries one code (?code=, plus optionally ?lang=),
+ * index.html the link carries one code (?code=, plus optionally ?lang=;
+ * a SONA study code also ?sona_id=, and its slot comes from DataPipe
+ * after the ID screen, step 3a),
  * opened against data/links/codes.json (loader.js, link-code.js); on
  * dev.html ?group= and ?slot= work as before, or a ?code=. Without a valid
  * link the session does not start and nothing is recorded:
@@ -23,6 +25,8 @@
  *       before the ID screen, so nothing is uploaded.
  *       On Pavlovia the Pavlovia session is opened only after this step.
  *    3. participant ID (+ optional name/email)
+ *   3a. SONA study code only: the slot from DataPipe's condition counter
+ *       (_buildConditionNode); everything below is built once it is known
  *       -> the background image download (all of preload.json, block 1's
  *          images first) starts after this screen
  *    4. set-up screen, brightness    calibration/setup.js,
@@ -36,7 +40,9 @@
  *   10. word ratings                 phases/words.js       blocks.words
  *   11. CDS items (4, trait format)  phases/cds.js         blocks.cds
  *   12. save  (DataPipe / Pavlovia / local download), by Platform.name()
- *   13. completion screen, showing whether the upload succeeded
+ *   13. completion screen, showing whether the upload succeeded; a SONA
+ *       session returns to SONA from there, only after a confirmed save
+ *       (or, after a failed one, once the file has been downloaded)
  *
  * Each block: preload gate, reinstatement, practice (3 trials with
  * feedback), 200 main trials with breaks after 40, 80, 120 and 160.
@@ -55,7 +61,7 @@
           initJsPsych, jsPsychHtmlKeyboardResponse, jsPsychSurveyText,
           jsPsychCallFunction, jsPsychFullscreen, jsPsychPreload,
           jsPsychHtmlButtonResponse, jsPsychSurveyLikert, jsPsychSurveyHtmlForm,
-          jsPsychPipe, jsPsychPavlovia */
+          jsPsychPipe, jsPsychPavlovia, Notify */
 
 // NOTE: there is deliberately no on_finish here. The completion screen
 // waits for the participant to close the page, so the timeline never
@@ -127,6 +133,130 @@ function _buildPavloviaInit() {
 }
 
 // ---------------------------------------------------------------------------
+// A study code's slot (SONA): DataPipe's condition assignment.
+//
+// After consent and the ID screen (never on page load), the session asks
+// its RESPONSES experiment for a condition (Platform.conditionId(): the
+// pilot or main experiment of its phase and group; the test responses
+// experiment for a test study code or dev.html). DataPipe's counter answers 0 to n - 1 and moves on, so
+// slot = condition + 1, and slot n uses row ((n - 1) mod 64) + 1 of the
+// group's table.
+//
+// The request is the DataPipe plugin's own, jsPsychPipe.getCondition
+// (@jspsych-contrib/plugin-pipe 0.4.0, loaded by platform.js). In 0.4.0 it
+// does not throw on failure: a network error comes back as the Error
+// object, and a refusal (e.g. condition assignment off) as undefined. So
+// only a whole number from 0 to conditions - 1 is accepted; anything
+// else, a thrown error, or no reply within condition_timeout_ms is a
+// failure: the "try again" screen, with a button that asks again. Never a
+// random or default slot.
+//
+// On success the slot is set (Loader.setSlot), stamped on every row
+// (Record.stampSlot: slot, slot_source 'datapipe', datapipe_condition,
+// the assignment row), and onSlot() builds the rest of the session,
+// stores the slot with the progress at once and adds the rest to the
+// timeline. Rows: block 'condition_request' per request (condition_ok,
+// condition_error, condition_experiment, condition_attempt) and
+// 'condition_retry' per "try again" screen.
+// ---------------------------------------------------------------------------
+function _requestCondition(expId) {
+  var D = CONFIG.datapipe || {};
+  var n = D.conditions;
+  var wait = D.condition_timeout_ms || 20000;
+  return new Promise(function (resolve, reject) {
+    if (typeof jsPsychPipe === 'undefined' || !jsPsychPipe.getCondition) {
+      reject(new Error('the DataPipe plugin did not load'));
+      return;
+    }
+    if (!expId || /^\[/.test(expId)) {
+      reject(new Error('no DataPipe experiment for the condition request (' + expId + ')'));
+      return;
+    }
+    var finished = false;
+    var timer = setTimeout(function () {
+      finished = true;
+      reject(new Error('no reply from DataPipe within ' + wait + ' ms'));
+    }, wait);
+    Promise.resolve().then(function () {
+      return jsPsychPipe.getCondition(expId);
+    }).then(function (c) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      var v = (typeof c === 'string' && /^[0-9]+$/.test(c)) ? parseInt(c, 10) : c;
+      if (typeof v === 'number' && Math.floor(v) === v && v >= 0 && v < n) resolve(v);
+      else reject(new Error('DataPipe replied ' + _describe(c)));
+    }, function (e) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      reject(e);
+    });
+  });
+}
+
+function _buildConditionNode(onSlot) {
+  var attempts = 0, failures = 0;
+  var request = {
+    type: jsPsychCallFunction,
+    async: true,
+    func: function (done) {
+      var C = Loader.text().condition;
+      jsPsych.getDisplayElement().innerHTML =
+        '<div class="card"><p>' + C.wait + '</p></div>';
+      var expId = Platform.conditionId();
+      attempts++;
+      _requestCondition(expId).then(function (c) {
+        Loader.setSlot(c + 1, 'datapipe', c);
+        if (!Loader.assignment()) {
+          throw new Error('no assignment row for slot ' + (c + 1));
+        }
+        Record.stampSlot(jsPsych);
+        console.log('[Condition] DataPipe condition ' + c + ' -> slot ' + (c + 1) +
+                    ' (row ' + Loader.assignmentRowNumber(c + 1) + ') from ' + expId + '.');
+        onSlot();
+        done({ condition_ok: true, condition_error: null,
+               condition_experiment: expId, condition_attempt: attempts });
+      }).catch(function (e) {
+        if (Loader.slot() && !Loader.assignment()) Loader.setSlot(null, null, null);
+        failures++;
+        var msg = (e && e.message) ? e.message : String(e);
+        console.warn('[Condition] request failed (' + failures + '): ' + msg);
+        done({ condition_ok: false, condition_error: msg,
+               condition_experiment: expId, condition_attempt: attempts });
+      });
+    },
+    data: { block: 'condition_request' },
+    // The plugin keeps what done() gave in `value`: as columns instead.
+    on_finish: function (data) {
+      var v = data.value || {};
+      for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k)) data[k] = v[k];
+      data.value = null;
+    },
+  };
+  var retry = {
+    timeline: [{
+      type: jsPsychHtmlButtonResponse,
+      stimulus: function () {
+        var C = Loader.text().condition;
+        return '<div class="card"><h2>' + C.retry_title + '</h2>' + C.retry_body +
+               (failures >= 2 ? C.retry_again.replace(/\{CONTACT\}/g, _contactHTML()) : '') +
+               '</div>';
+      },
+      choices: function () { return [Loader.text().condition.retry_button]; },
+      data: { block: 'condition_retry' },
+      on_finish: function (data) { data.condition_failures = failures; },
+    }],
+    conditional_function: function () { return !Loader.slot(); },
+  };
+  return {
+    timeline: [request, retry],
+    loop_function: function () { return !Loader.slot(); },
+    conditional_function: function () { return !Loader.slot(); },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Save nodes.
 //
 // 'github'   -> DataPipe upload (DataPipe stores the file on Zenodo)
@@ -195,7 +325,9 @@ function _buildSaveNodes() {
     nodes.push({
       type:          jsPsychPipe,
       action:        'save',
-      experiment_id: Platform.datapipeId(),
+      // The responses experiment of the session's phase and group (test
+      // for dev.html and test codes).
+      experiment_id: function () { return Platform.datapipeId(); },
       filename:      function () {
         return Record.dataFilename(ParticipantID.get());
       },
@@ -211,6 +343,11 @@ function _buildSaveNodes() {
         UPLOAD_RESULT.attempted = true;
         UPLOAD_RESULT.status    = ParticipantID.pipeStatus(data.result);
         UPLOAD_RESULT.success   = (UPLOAD_RESULT.status !== 'failed');
+        // The notification (notify.js, fire and forget): 'saved' the moment
+        // DataPipe confirms, 'received' when it will upload to Zenodo later.
+        // A failure is notified when the download screen is shown.
+        if (UPLOAD_RESULT.status === 'saved') Notify.send('saved');
+        else if (UPLOAD_RESULT.status === 'queued') Notify.send('received');
         try {
           UPLOAD_RESULT.detail = JSON.stringify(data);
         } catch (e) {
@@ -250,6 +387,8 @@ function _buildSaveNodes() {
         UPLOAD_RESULT.attempted = true;
         UPLOAD_RESULT.success   = true;
         UPLOAD_RESULT.status    = PAVLOVIA.pilot ? 'pilot' : 'pavlovia';
+        // The notification (not in pilot mode: nothing is stored there).
+        if (!PAVLOVIA.pilot) Notify.send('saved');
         console.log(PAVLOVIA.pilot
           ? '[Pavlovia] Pilot run: the CSV was downloaded to this computer, ' +
             'not stored on Pavlovia.'
@@ -319,17 +458,30 @@ function _buildCompletionNode() {
                    !(UPLOAD_RESULT.attempted && UPLOAD_RESULT.success);
       var html;
 
+      var sona = !!_sonaURL();
       if (failed) {
         html = '<div class="card end-card"><h2>' + E.fail_title + '</h2>' +
                E.fail_body.replace(/\{CONTACT\}/g, contact) +
                '<p><button id="end-download" class="calib-btn">' +
                E.fail_button + '</button></p>' +
                '<p id="end-download-done" class="hint" style="display:none">' +
-               E.fail_done + '</p>';
+               (sona ? E.fail_done_sona : E.fail_done) + '</p>';
+        // SONA: the way back appears below the email instruction once the
+        // file has been downloaded (never automatically).
+        if (sona) {
+          html += '<div id="end-sona-after" style="display:none">' + E.sona_after_download +
+                  '<p><button id="end-sona" class="calib-btn">' + E.sona_button +
+                  '</button></p>' + _sonaProgressHTML(E) + '</div>';
+        }
       } else {
         // No contact sentence on the thank-you screen; the failure screen
         // keeps the contact address.
-        html = '<div class="card end-card"><h2>' + E.title + '</h2>' + E.body;
+        html = '<div class="card end-card"><h2>' + E.title + '</h2>' +
+               (sona ? E.body_sona : E.body);
+        if (sona) {
+          html += E.sona_body + '<p><button id="end-sona" class="calib-btn">' +
+                  E.sona_button + '</button></p>' + _sonaProgressHTML(E);
+        }
       }
 
       // The saving-status box: in debug mode, and always on the short test
@@ -346,7 +498,13 @@ function _buildCompletionNode() {
                 (ParticipantID.isTest() ? ' (test session)' : '') + '</p>' +
                 '<p>Link: <code>' + (Loader.linkId() || 'none (dev.html parameters)') +
                 '</code>' + (Loader.linkPhase() ? ', phase <code>' + Loader.linkPhase() +
-                '</code>' : '') + '</p>';
+                '</code>' : '') + ', slot <code>' + Loader.slot() + '</code> from <code>' +
+                Loader.slotSource() + '</code>' + (Loader.datapipeCondition() !== null
+                  ? ' (DataPipe condition ' + Loader.datapipeCondition() + ')' : '') +
+                ', DataPipe route <code>' + Platform.route() + '</code></p>' +
+                (Loader.isStudy() ? '<p>SONA: sona_id <code>' + Loader.sonaId() +
+                  '</code>, return to <code>' + (_sonaURL() || 'none (no redirect)') +
+                  '</code></p>' : '');
         if (Platform.contactStorage() === 'results_file') {
           html += '<p>Name/email: kept in the response file ' +
                   '(contact_storage <code>results_file</code>), nothing sent ' +
@@ -406,9 +564,30 @@ function _buildCompletionNode() {
       var platform = Platform.name();
       var failed = (platform !== 'local') &&
                    !(UPLOAD_RESULT.attempted && UPLOAD_RESULT.success);
-      Progress.complete({ linkId: Loader.linkId(), linkPhase: Loader.linkPhase(),
+      // The save-failure notification (notify.js, fire and forget), as the
+      // download screen is shown.
+      if (failed) Notify.send('save_failed');
+      Progress.complete({ linkId: Loader.completionKey(), linkPhase: Loader.linkPhase(),
                           pid: ParticipantID.get(), superuser: ParticipantID.isSuperuser() },
                         failed ? 'failed' : 'saved');
+
+      // SONA: back to the study's completion URL with the sona_id, ONLY
+      // after DataPipe has confirmed the responses (saved or queued):
+      // automatically after redirect_delay_ms, or at once with the button.
+      // After a failed save, never automatically: the button appears once
+      // the participant has downloaded the file.
+      var sona = _sonaURL();
+      var go = function () {
+        Progress.guard(false);
+        window.location.assign(sona);
+      };
+      var sonaBtn = document.getElementById('end-sona');
+      if (sona && sonaBtn) sonaBtn.addEventListener('click', go);
+      if (sona && !failed) {
+        var delay = (CONFIG.sona && CONFIG.sona.redirect_delay_ms) || 5000;
+        setTimeout(go, delay);
+      }
+
       var btn = document.getElementById('end-download');
       if (!btn) return;
       btn.addEventListener('click', function () {
@@ -416,9 +595,32 @@ function _buildCompletionNode() {
         jsPsych.data.get().localSave('csv', filename);
         var done = document.getElementById('end-download-done');
         if (done) done.style.display = 'block';
+        var after = document.getElementById('end-sona-after');
+        if (after) after.style.display = 'block';
       });
     },
   };
+}
+
+// The line under the "Return to SONA" button: SONA's progress page
+// (CONFIG.sona.progress_url), in a NEW TAB, so this page stays and still
+// returns to SONA through the completion URL. For checking afterwards only.
+function _sonaProgressHTML(E) {
+  var url = CONFIG.sona && CONFIG.sona.progress_url;
+  if (!url) return '';
+  var a = '<a id="end-sona-progress" href="' + String(url).replace(/"/g, '&quot;') +
+          '" target="_blank" rel="noopener noreferrer">' + E.sona_progress_link + '</a>';
+  return '<p class="sona-progress">' + E.sona_progress.replace(/\{PROGRESS_LINK\}/g, a) + '</p>';
+}
+
+// The SONA completion URL with this session's sona_id, or null (no
+// redirect: not a study code, dev.html other than the short SONA test, not
+// DataPipe, or a test route with no test URL set). Platform.completionURL
+// ends in "survey_code=".
+function _sonaURL() {
+  var base = Platform.completionURL();
+  var id = Loader.sonaId();
+  return (base && id) ? base + encodeURIComponent(id) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -573,16 +775,36 @@ function runExperiment(opts) {
       : 'no group from the link code');
     return;
   }
-  if (!Loader.slot()) {
-    _runLinkScreen('invalid', window.DEV_MODE
-      ? '?slot= is missing or not a whole number of 1 or more'
-      : 'no slot from the link code');
-    return;
-  }
-  if (!Loader.assignment()) {
-    _runLinkScreen('invalid', 'no assignment row for group ' + Loader.group() +
-                              ', slot ' + Loader.slot());
-    return;
+  if (Loader.isStudy()) {
+    // A study code (SONA): no slot yet (DataPipe gives it after the ID
+    // screen). It needs a valid sona_id, and DataPipe, so not on Pavlovia.
+    // The short SONA test's code works only on dev.html (preset=short).
+    if (!window.DEV_MODE && Loader.isShortTestCode()) {
+      _runLinkScreen('invalid', 'this study code (' + Loader.linkId() + ') is only for ' +
+                                'the short SONA test on dev.html, never on index.html');
+      return;
+    }
+    if (Platform.name() === 'pavlovia') {
+      _runLinkScreen('invalid', 'a study code (' + Loader.linkId() + ') needs DataPipe for ' +
+                                'its slot; study codes are not used on Pavlovia');
+      return;
+    }
+    if (Loader.sonaProblem()) {
+      _runLinkScreen('invalid', Loader.sonaProblem() + ' (' + Loader.linkId() + ')');
+      return;
+    }
+  } else {
+    if (!Loader.slot()) {
+      _runLinkScreen('invalid', window.DEV_MODE
+        ? '?slot= is missing or not a whole number of 1 or more'
+        : 'no slot from the link code');
+      return;
+    }
+    if (!Loader.assignment()) {
+      _runLinkScreen('invalid', 'no assignment row for group ' + Loader.group() +
+                                ', slot ' + Loader.slot());
+      return;
+    }
   }
 
   var positions = _positions();
@@ -592,21 +814,26 @@ function runExperiment(opts) {
   // --- Completion check and resuming (progress.js) -------------------------
   // index.html: a link that has been completed in this browser sees only
   // the completion message, except a test code (testers can run their link
-  // again). (A typed ID is checked on the ID screen, the second safeguard.)
+  // again). A study code (SONA, shared by everyone in the study) counts
+  // per sona_id: link_id plus sona_id (Loader.completionKey). (A typed ID
+  // is checked on the ID screen, the second safeguard.)
   var linkPid = ParticipantID.fromURL();          // dev.html only
-  var linkId = Loader.linkId();
-  if (!window.DEV_MODE && linkId && Loader.linkPhase() !== 'test' &&
-      Progress.isLinkCompleted(linkId)) {
-    console.log('[Progress] link ' + linkId + ' has already been completed.');
+  var doneKey = Loader.completionKey();
+  if (!window.DEV_MODE && doneKey && Loader.linkPhase() !== 'test' &&
+      Progress.isLinkCompleted(doneKey)) {
+    console.log('[Progress] link ' + doneKey + ' has already been completed.');
     jsPsych.run([_completedScreen()]);
     return;
   }
 
   // An unfinished session for this link (index.html: keyed to the
-  // link_id)? index.html resumes it; dev.html
-  // only when its menu says so (opts.resume).
+  // link_id, plus the sona_id for a study code)? index.html resumes it;
+  // dev.html only when its menu says so (opts.resume).
   var key = Progress.sessionKey(linkPid);
   var stored = (window.DEV_MODE && !(opts && opts.resume)) ? null : Progress.find(key);
+  // A study code's slot, once DataPipe has given it: stored at once, so a
+  // reload or a resume reuses it and never asks again.
+  Progress.register('slot', Loader.slotState, Loader.restoreSlot);
   Progress.register('participant', ParticipantID.state, ParticipantID.restore);
   Progress.register('episodes', EpisodesPhase.state, EpisodesPhase.restore);
   Progress.register('record', Record.state, Record.restore);
@@ -614,14 +841,21 @@ function runExperiment(opts) {
   Progress.register('fullscreen', FullscreenGuard.state, FullscreenGuard.restore);
   // Restores the modules and the rows, before the timeline is built.
   Progress.start(jsPsych, key, stored, window.DEV_MODE ? _devConfig() : null);
+  if (Loader.isStudy() && Loader.slot() && !Loader.assignment()) {
+    _runLinkScreen('invalid', 'no assignment row for group ' + Loader.group() +
+                              ', stored slot ' + Loader.slot());
+    return;
+  }
 
   // Each top-level node is tagged (Progress.tag): which part it belongs to,
-  // and whether it is a restart point.
+  // and whether it is a restart point. `into` is the timeline (default)
+  // or, for a study code, the list added once DataPipe has given the slot.
+  var target = timeline;
   function add(nodes, kind, firstIsCp) {
     (nodes || []).forEach(function (n, i) {
       var meta = n._res || { kind: kind, cp: !!(firstIsCp && i === 0) };
       delete n._res;
-      timeline.push(Progress.tag(n, meta));
+      target.push(Progress.tag(n, meta));
     });
   }
 
@@ -679,52 +913,79 @@ function runExperiment(opts) {
     },
   }], 'id');
 
-  // Start downloading the stimuli in the background, early, so they are
-  // usually cached by the time each block needs them.
-  add([_buildBackgroundPreload(positions)], 'preload_bg');
-
-  // 4-5. Set-up screen, then display calibration. Order matters:
-  // brightness before gamma, because the gamma match is judged by eye and
-  // a dimmed screen would bias it.
-  if (CONFIG.calibration.setup) add(SetupScreen.getNodes(jsPsych), 'setup', true);
-  if (CONFIG.calibration.brightness) {
-    add(BrightnessConfirmation.getNodes(jsPsych), 'brightness', true);
-  }
-  if (CONFIG.calibration.gamma) add(GammaCalibration.getNodes(jsPsych), 'gamma', true);
-
-  // 6. Episode selection: the identifying words and recall questions for
-  // each recalled episode, and (controls) the description of derealization
-  // for the expectation block.
-  if (CONFIG.blocks.episodes) add(EpisodesPhase.buildNodes(jsPsych), 'episodes', true);
-
-  // 7-9. Block 1, the rest, block 2. The block nodes carry their own
-  // tags (pairs.js).
-  positions.forEach(function (p, i) {
-    if (i > 0 && CONFIG.blocks.rest) add(RestPhase.buildNodes(jsPsych), 'rest', true);
-    var b = Loader.block(p);
-    add(PairsPhase.buildBlockNodes(jsPsych, b, EpisodesPhase.reinstateNodes(jsPsych, b)),
-        'block');
-  });
-  // A rest-only dev run (no block positions, rest on).
-  if (!positions.length && CONFIG.blocks.rest) {
-    add(RestPhase.buildNodes(jsPsych), 'rest', true);
+  // 3a. A study code (SONA): the slot from DataPipe's condition counter
+  //     (main.js, _buildConditionNode), after consent and the ID screen,
+  //     never on page load. Skipped once the slot is known (a resumed
+  //     session). Everything after it depends on the slot, so it is built
+  //     only then (_buildRest) and added to the end of the timeline.
+  if (Loader.isStudy()) {
+    add([_buildConditionNode(function () {
+      var rest = [];
+      target = rest;
+      _buildRest();
+      target = timeline;
+      // The slot is stored now: the next restart point is taken at once.
+      for (var i = 0; i < rest.length; i++) {
+        var m = Progress.meta(rest[i]._pidx);
+        if (m && m.cp) { Progress.checkpointAt(rest[i]._pidx); break; }
+      }
+      rest.forEach(function (n) { jsPsych.addNodeToEndOfTimeline(n); });
+    })], 'condition', true);
   }
 
-  // 10. Word ratings, once, after block 2.
-  if (CONFIG.blocks.words) add(WordsPhase.buildNodes(jsPsych), 'words', true);
-
-  // 11. CDS items.
-  if (CONFIG.blocks.cds) add(CdsPhase.buildNodes(jsPsych), 'cds', true);
-
-  // 12-13. Save and completion.
-  add(_buildSaveNodes(), 'save', true);
-  add([_buildCompletionNode()], 'end');
+  // Everything after the ID screen: built now when the slot is known (an
+  // individual code, dev.html ?slot=, or a study code whose stored progress
+  // has its slot), else by the condition node.
+  if (Loader.slot()) _buildRest();
 
   if (!Progress.resuming()) {
     jsPsych.run(timeline);
     return;
   }
   jsPsych.run(_resumedTimeline(timeline, positions));
+
+  function _buildRest() {
+    // Start downloading the stimuli in the background, early, so they are
+    // usually cached by the time each block needs them.
+    add([_buildBackgroundPreload(positions)], 'preload_bg');
+
+    // 4-5. Set-up screen, then display calibration. Order matters:
+    // brightness before gamma, because the gamma match is judged by eye and
+    // a dimmed screen would bias it.
+    if (CONFIG.calibration.setup) add(SetupScreen.getNodes(jsPsych), 'setup', true);
+    if (CONFIG.calibration.brightness) {
+      add(BrightnessConfirmation.getNodes(jsPsych), 'brightness', true);
+    }
+    if (CONFIG.calibration.gamma) add(GammaCalibration.getNodes(jsPsych), 'gamma', true);
+
+    // 6. Episode selection: the identifying words and recall questions for
+    // each recalled episode, and (controls) the description of derealization
+    // for the expectation block.
+    if (CONFIG.blocks.episodes) add(EpisodesPhase.buildNodes(jsPsych), 'episodes', true);
+
+    // 7-9. Block 1, the rest, block 2. The block nodes carry their own
+    // tags (pairs.js).
+    positions.forEach(function (p, i) {
+      if (i > 0 && CONFIG.blocks.rest) add(RestPhase.buildNodes(jsPsych), 'rest', true);
+      var b = Loader.block(p);
+      add(PairsPhase.buildBlockNodes(jsPsych, b, EpisodesPhase.reinstateNodes(jsPsych, b)),
+          'block');
+    });
+    // A rest-only dev run (no block positions, rest on).
+    if (!positions.length && CONFIG.blocks.rest) {
+      add(RestPhase.buildNodes(jsPsych), 'rest', true);
+    }
+
+    // 10. Word ratings, once, after block 2.
+    if (CONFIG.blocks.words) add(WordsPhase.buildNodes(jsPsych), 'words', true);
+
+    // 11. CDS items.
+    if (CONFIG.blocks.cds) add(CdsPhase.buildNodes(jsPsych), 'cds', true);
+
+    // 12-13. Save and completion.
+    add(_buildSaveNodes(), 'save', true);
+    add([_buildCompletionNode()], 'end');
+  }
 }
 
 // ---------------------------------------------------------------------------

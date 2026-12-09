@@ -33,6 +33,9 @@ BASE = 'https://dpdrchain.github.io/dr_experiment/'
 spec = importlib.util.spec_from_file_location('make_link_codes', str(CODES))
 mlc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mlc)
+spec = importlib.util.spec_from_file_location('make_links', str(LINKS))
+ml = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ml)
 
 
 def run(script, *args):
@@ -260,6 +263,70 @@ class MakeLinks(unittest.TestCase):
         rc, out = run(LINKS, '--private-dir', HERE.parent, '--base-url', BASE, '--dev-short', 41)
         self.assertEqual(rc, 1, out)
         self.assertIn('inside this repository', out)
+
+    def test_sona_links(self):
+        rc, out = self.links('--sona', '--lang', 'ja')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('make_link_codes.py --extend --study', out)       # no study codes yet
+        rc, out = run(CODES, '--private-dir', self.priv, '--public-out', self.pub, '--extend', '--study')
+        self.assertEqual(rc, 0, out)
+        table = {r['link_id']: r for r in read_rows(self.priv / 'link_codes_private.csv')}
+        rc, out = self.links('--sona', '--lang', 'ja', '--public-file', self.pub)
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Wrote 4 SONA study links', out)
+        f = self.priv / 'links_private_sona_ja.csv'
+        rows = read_rows(f)
+        self.assertEqual([r['link_id'] for r in rows],
+                         ['pilot_participant_study', 'pilot_control_study',
+                          'main_participant_study', 'main_control_study'])
+        for r in rows:
+            self.assertEqual(r['slot'], '')
+            self.assertEqual(r['link'], BASE + '?code=' + table[r['link_id']]['code'] +
+                             '&sona_id=%SURVEY_CODE%&lang=ja')
+        self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600)
+        for r in rows:
+            self.assertNotIn(table[r['link_id']]['code'], out)          # printed only with --show
+        # The test study links, and one group.
+        rc, out = self.links('--sona', '--phase', 'test')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([r['link_id'] for r in read_rows(self.priv / 'links_private_sona_test.csv')],
+                         ['test_participant_study', 'test_control_study'])
+        rc, out = self.links('--sona', '--phase', 'main', '--group', 'control', '--show')
+        self.assertEqual(rc, 0, out)
+        self.assertIn(table['main_control_study']['code'], out)
+        # The individual links leave the study codes out.
+        rc, out = self.links()
+        self.assertEqual(rc, 0, out)
+        self.assertFalse([r for r in read_rows(self.priv / 'links_private.csv') if r['slot'] == ''])
+
+    def test_sona_short_test_link(self):
+        rc, out = run(CODES, '--private-dir', self.priv, '--public-out', self.pub, '--extend', '--study')
+        self.assertEqual(rc, 0, out)
+        table = {r['link_id']: r for r in read_rows(self.priv / 'link_codes_private.csv')}
+        sid = ml.short_test_link_id()
+        self.assertEqual(sid, 'test_participant_study')                 # config.js
+        rc, out = self.links('--sona', '--dev-short', 41, '--lang', 'ja', '--public-file', self.pub)
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Wrote 1 short SONA test links', out)
+        f = self.priv / 'links_private_sona_test_participant_ja_short41.csv'
+        rows = read_rows(f)
+        self.assertEqual([r['link_id'] for r in rows], [sid])
+        self.assertEqual(rows[0]['link'], BASE + 'dev.html?code=' + table[sid]['code'] +
+                         '&sona_id=%SURVEY_CODE%&lang=ja&preset=short&n=41')
+        self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600)
+        self.assertNotIn(table[sid]['code'], out)
+        # Any other code is refused.
+        rc, out = self.links('--sona', '--dev-short', 41, '--group', 'control')
+        self.assertEqual(rc, 1, out)
+        self.assertIn('refuses any other code', out)
+        rc, out = self.links('--sona', '--dev-short', 41, '--phase', 'main')
+        self.assertEqual(rc, 2, out)
+        rc, out = self.links('--sona', '--dev-short', 0)
+        self.assertEqual(rc, 2, out)
+        # The setting empty: nothing may run it.
+        cfg = self.priv / 'config.js'
+        cfg.write_text("  sona: {\n    short_test_link_id: '',\n  },\n")
+        self.assertEqual(ml.short_test_link_id(cfg), '')
 
     def test_gitignore(self):
         lines = (HERE.parent / '.gitignore').read_text().split()

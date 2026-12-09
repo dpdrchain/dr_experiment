@@ -77,6 +77,21 @@ var Record = (function () {
     return jst.toISOString().slice(0, 19).replace(/:/g, '-');
   }
 
+  // -----------------------------------------------------------------------
+  // The SESSION CLOCK of the image-trial timestamps (*_ts columns): ms
+  // since the session start (session_start_time), from the browser's
+  // high-resolution clock (performance.timeOrigin + performance.now()), to
+  // 0.1 ms. `perfNow`: a performance.now() value (default: now). After a
+  // reload the session start is restored, so the clock continues.
+  // -----------------------------------------------------------------------
+  function sessionTs(perfNow) {
+    var t = (perfNow === undefined) ? performance.now() : perfNow;
+    var origin = performance.timeOrigin ||
+                 (performance.timing && performance.timing.navigationStart) ||
+                 (Date.now() - performance.now());
+    return Math.round((origin + t - _sessionStartDate().getTime()) * 10) / 10;
+  }
+
   function markTaskStart() { if (!_taskStart) _taskStart = new Date(); }
   function markTaskEnd()   { _taskEnd = new Date(); }
 
@@ -89,7 +104,6 @@ var Record = (function () {
   // row of the file.
   // -----------------------------------------------------------------------
   function stampSessionStart(jsPsych) {
-    var a = Loader.assignment() || { blocks: [] };
     var props = {
       experiment_name:      CONFIG.experiment.name,
       experiment_version:   CONFIG.experiment.version,
@@ -106,16 +120,17 @@ var Record = (function () {
       link_id:              Loader.linkId(),
       link_phase:           Loader.linkPhase(),
       group:                Loader.group(),
-      slot:                 Loader.slot(),
       interview_date:       Loader.interviewDate(),
 
-      // The package, and this slot's row of assignment.json.
+      // SONA (study codes only; null otherwise): the participant's SONA
+      // survey code from the link (also the participant ID there).
+      sona_id:              Loader.sonaId(),
+      // Whose DataPipe experiments the session uses (test / pilot / main).
+      datapipe_route:       Platform.route(),
+
+      // The package.
       stimulus_set:         Loader.stimulusSet(),
       design_version:       (Loader.design() || {}).version || null,
-      assignment_row:       Loader.assignmentRowNumber(Loader.slot()),
-      assign_block_order:   (a.block_order === undefined) ? null : a.block_order,
-      assign_set_mapping:   (a.set_mapping === undefined) ? null : a.set_mapping,
-      assign_order:         (a.order === undefined) ? null : a.order,
 
       session_start_time:   sessionStartISO(),
 
@@ -128,9 +143,44 @@ var Record = (function () {
       device_pixel_ratio:   window.devicePixelRatio,
       user_agent:           navigator.userAgent,
     };
+    [1, 2].forEach(function (p) {
+      props['practice_trials_b' + p]   = Loader.practiceCount(p);
+      props['practice_feedback_b' + p] = Loader.practiceFeedback(p);
+      props['block' + p + '_start'] = null;
+      props['block' + p + '_end']   = null;
+      props['catch_fail_b' + p]     = null;
+      props['images_ready_median_ms_b' + p] = null;
+      props['images_ready_max_ms_b' + p]    = null;
+      props['images_fallback_n_b' + p]      = null;
+    });
+    props.rest_start = null;
+    props.rest_end   = null;
+    props.catch_fail_total = null;
+    jsPsych.data.addProperties(props);
+    stampSlot(jsPsych);
+  }
+
+  // The slot and this slot's row of assignment.json. At the start for an
+  // individual code (or dev.html ?slot=); for a study code (SONA) null at
+  // the start and stamped again once DataPipe has given the slot (main.js),
+  // which also reaches the rows already recorded.
+  //   slot_source         'code' | 'datapipe' | 'url' (dev.html ?slot=)
+  //   datapipe_condition  DataPipe's number (0 to conditions - 1); slot =
+  //                       it + 1. null unless slot_source is 'datapipe'.
+  function stampSlot(jsPsych) {
+    var a = Loader.assignment() || { blocks: [] };
+    var props = {
+      slot:                 Loader.slot(),
+      slot_source:          Loader.slotSource(),
+      datapipe_condition:   Loader.datapipeCondition(),
+      assignment_row:       Loader.assignmentRowNumber(Loader.slot()),
+      assign_block_order:   (a.block_order === undefined) ? null : a.block_order,
+      assign_set_mapping:   (a.set_mapping === undefined) ? null : a.set_mapping,
+      assign_order:         (a.order === undefined) ? null : a.order,
+    };
     // Per block position: the episode, set, list and practice file the
-    // assignment row names, and the practice settings, from the package's
-    // design.json (practice_by_block, practice_feedback_by_block_position).
+    // assignment row names (the practice settings, from the package's
+    // design.json, are stamped at the start).
     [1, 2].forEach(function (p) {
       var blk = null;
       a.blocks.forEach(function (x) { if (x.position === p) blk = x; });
@@ -138,15 +188,7 @@ var Record = (function () {
       props['b' + p + '_set']      = blk ? blk.set      : null;
       props['b' + p + '_list']     = blk ? blk.list     : null;
       props['b' + p + '_practice'] = blk ? blk.practice : null;
-      props['practice_trials_b' + p]   = Loader.practiceCount(p);
-      props['practice_feedback_b' + p] = Loader.practiceFeedback(p);
-      props['block' + p + '_start'] = null;
-      props['block' + p + '_end']   = null;
-      props['catch_fail_b' + p]     = null;
     });
-    props.rest_start = null;
-    props.rest_end   = null;
-    props.catch_fail_total = null;
     jsPsych.data.addProperties(props);
   }
 
@@ -155,8 +197,8 @@ var Record = (function () {
   // (link_phase 'test') — ParticipantID.isTest().
   function stampParticipant(jsPsych, participantId, isTest) {
     jsPsych.data.addProperties({
-      participant_id: participantId,
-      is_test:        !!isTest,
+      participant_id:   participantId,
+      is_test:          !!isTest,
     });
   }
 
@@ -168,6 +210,13 @@ var Record = (function () {
   //   block<p>_end    after the answer to its last main trial
   //   catch_fail_b<p> catch trials of that block answered with a key other
   //                   than the target (0-5); null if the block did not run
+  //   images_ready_median_ms_b<p>, images_ready_max_ms_b<p>
+  //                   over the block's MAIN image trials: the median and
+  //                   maximum of images_ready_ms (images_shown_ts -
+  //                   trial_screen_ts; 0 when the images were ready before
+  //                   the trial screen); null without main image trials
+  //   images_fallback_n_b<p>  of those trials, how many showed the images
+  //                   the ordinary way (images_reveal_mode 'fallback')
   //   rest_start / rest_end   the rest screen appearing / Continue pressed
   // -----------------------------------------------------------------------
   function markBlockStart(jsPsych, b) {
@@ -190,12 +239,34 @@ var Record = (function () {
     props['block' + b.position + '_end'] = new Date().toISOString();
     props['catch_fail_b' + b.position] = _catchFail[b.position];
     props.catch_fail_total = _catchTotal();
+    var im = _imageSummary(jsPsych, b.position);
+    props['images_ready_median_ms_b' + b.position] = im.median;
+    props['images_ready_max_ms_b' + b.position]    = im.max;
+    props['images_fallback_n_b' + b.position]      = im.fallback;
     jsPsych.data.addProperties(props);
     if (CONFIG.debug) {
       console.log('[Record] block ' + b.position + ' ended: ' +
                   _catchFail[b.position] + ' catch failure(s) of ' +
                   _catchShown[b.position] + '.');
     }
+  }
+
+  // The block's main image-trial rows (rows restored after a reload
+  // included: progress.js puts them back into jsPsych's data).
+  function _imageSummary(jsPsych, position) {
+    var rows = jsPsych.data.get().filter({ block: 'pairs', phase: 'main', block_position: position })
+      .values().filter(function (r) { return r.images_shown === true; });
+    var ready = rows.map(function (r) { return r.images_ready_ms; })
+      .filter(function (v) { return typeof v === 'number'; })
+      .sort(function (a, b) { return a - b; });
+    if (!ready.length) return { median: null, max: null, fallback: rows.length ? 0 : null };
+    var n = ready.length, mid = Math.floor(n / 2);
+    var median = (n % 2) ? ready[mid] : (ready[mid - 1] + ready[mid]) / 2;
+    return {
+      median:   Math.round(median * 10) / 10,
+      max:      ready[n - 1],
+      fallback: rows.filter(function (r) { return r.images_reveal_mode === 'fallback'; }).length,
+    };
   }
 
   function markRest(jsPsych, which, when) {
@@ -317,8 +388,9 @@ var Record = (function () {
 
   // -----------------------------------------------------------------------
   // After an image trial: the side, and the chosen IMAGE (A or B) from the
-  // side and a_is_left. rt is jsPsych's, in milliseconds from the onset of
-  // the pair. There is no time limit, so no_response should never be true;
+  // side and a_is_left. rt is in milliseconds from the moment both images
+  // were shown (images_shown_ts; jsPsychPairChoice in pair-images.js), and
+  // rt_from_trial_start from the trial screen. There is no time limit, so no_response should never be true;
   // it is recorded so that a key-handling fault would show.
   // -----------------------------------------------------------------------
   function finishPairTrial(data) {
@@ -369,10 +441,27 @@ var Record = (function () {
   // dev.html sessions start with dev_ (on every platform, and inside the
   // name Pavlovia builds), so they stand out without opening them:
   //     dev_participant_Z_21121989_v5c_180_2026-11-30T14-12-40.csv
+  //   <phase>_<group>_<sona_id or participant ID>_<set>_<Japan time>.csv
+  // with dev_ in front on dev.html, and no <phase>_ when the session has
+  // no link code (dev.html ?group= and ?slot=). The SONA ID for a
+  // study-code (SONA) session, else the participant ID.
   function sessionFilename(participantId) {
-    var set = Loader.stimulusSet();
-    return devPrefix() + (Loader.group() || 'nogroup') + '_' + participantId + '_' + set + '_' +
+    return _fileName(Loader.sonaId() || participantId);
+  }
+  function _fileName(identifier) {
+    return _namePrefix() + identifier + '_' + Loader.stimulusSet() + '_' + sessionStamp() + '.csv';
+  }
+
+  // The contact file: <phase>_<group>_contact_<sona_id or participant
+  // ID>_<Japan time>.csv, with the same dev_ and phase rules.
+  function contactFilename(participantId) {
+    return _namePrefix() + 'contact_' + (Loader.sonaId() || participantId) + '_' +
            sessionStamp() + '.csv';
+  }
+
+  function _namePrefix() {
+    var phase = Loader.linkPhase();
+    return devPrefix() + (phase ? phase + '_' : '') + (Loader.group() || 'nogroup') + '_';
   }
 
   // 'dev_' on dev.html, '' on index.html: the start of every file name.
@@ -383,7 +472,14 @@ var Record = (function () {
   // _resumed<n> (n = the segment), so DataPipe never refuses it as a
   // duplicate. Recorded as data_filename.
   function dataFilename(participantId) {
-    var base = sessionFilename(participantId || 'NOID');
+    return _resumedName(sessionFilename(participantId || 'NOID'));
+  }
+  // The same name with the participant identifier (sona_id or participant
+  // ID) replaced by "*****": for the save notification (notify.js).
+  function maskedDataFilename() {
+    return _resumedName(_fileName('*****'));
+  }
+  function _resumedName(base) {
     if (typeof Progress !== 'undefined' && Progress.resumeKind() === 'save') {
       base = base.replace(/\.csv$/, '_resumed' + Progress.segment() + '.csv');
     }
@@ -410,6 +506,7 @@ var Record = (function () {
 
   return {
     stampSessionStart: stampSessionStart,
+    stampSlot:         stampSlot,
     stampParticipant:  stampParticipant,
     stampSessionEnd:   stampSessionEnd,
     keyToSide:         keyToSide,
@@ -421,12 +518,15 @@ var Record = (function () {
     markBlockEnd:      markBlockEnd,
     markRest:          markRest,
     sessionFilename:   sessionFilename,
+    contactFilename:   contactFilename,
     devPrefix:         devPrefix,
     dataFilename:      dataFilename,
+    maskedDataFilename: maskedDataFilename,
     state:             state,
     restore:           restore,
     sessionStamp:      sessionStamp,
     sessionStartISO:   sessionStartISO,
+    sessionTs:         sessionTs,
     markTaskStart:     markTaskStart,
     markTaskEnd:       markTaskEnd,
   };

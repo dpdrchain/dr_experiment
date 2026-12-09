@@ -318,12 +318,12 @@ async function autopilot(page, opts = {}) {
       check('no catch added (41 trials already contain one): short_catch_added false',
             last.short_catch_added_b1 === false && last.short_catch_added_b2 === false, '');
       const pipe = await store(page, 'stub_pipe'), contact = await store(page, 'stub_contact');
-      check('responses uploaded to the TEST experiment, file name dev_participant_…',
-            pipe.length === 1 && pipe[0].experiment_id === CFG.datapipe.test_experiment_id &&
-            /^dev_participant_Z_21121989_v5c_180_.*\.csv$/.test(pipe[0].filename), JSON.stringify(pipe));
-      check('contact file uploaded to the TEST contact experiment, dev_participant_contact_…',
-            contact.length === 1 && contact[0].experiment_id === CFG.contact_datapipe.test_experiment_id &&
-            /^dev_participant_contact_Z_21121989_/.test(contact[0].filename), JSON.stringify(contact));
+      check('responses uploaded to the TEST experiment, file name dev_test_participant_…',
+            pipe.length === 1 && pipe[0].experiment_id === CFG.datapipe.test.responses &&
+            /^dev_test_participant_Z_21121989_v5c_180_.*\.csv$/.test(pipe[0].filename), JSON.stringify(pipe));
+      check('contact file uploaded to the TEST contact experiment, dev_test_participant_contact_…',
+            contact.length === 1 && contact[0].experiment_id === CFG.datapipe.test.contact &&
+            /^dev_test_participant_contact_Z_21121989_/.test(contact[0].filename), JSON.stringify(contact));
       check('data_filename = the uploaded name', last.data_filename === (pipe[0] || {}).filename, last.data_filename);
       const end = await bodyText(page);
       check('the final screen shows the saving-status box although debug is off',

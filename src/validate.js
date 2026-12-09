@@ -797,7 +797,13 @@ var Validate = (function () {
        'screen.return_failed',
        'link.unchecked_title', 'link.unchecked_body',
        'episodes.optional_tag', 'episodes.questions_intro',
-       'episodes.incomplete'].forEach(function (k) {
+       'episodes.incomplete',
+       'end.body_sona', 'end.fail_done_sona', 'end.sona_body', 'end.sona_button',
+       'end.sona_progress', 'end.sona_progress_link',
+       'id.body_sona', 'id.id_label_sona', 'id.need_contact',
+       'end.sona_after_download',
+       'condition.wait', 'condition.retry_title', 'condition.retry_body',
+       'condition.retry_again', 'condition.retry_button'].forEach(function (k) {
         need(lang, 'TEXT.' + k, _get(T, k));
       });
       NEUTRAL_SCREENS.forEach(function (k) {
@@ -1050,28 +1056,130 @@ var Validate = (function () {
   }
 
   // =======================================================================
-  // THE TEST DATAPIPE EXPERIMENTS. dev.html always uploads to
-  // datapipe.test_experiment_id and contact_datapipe.test_experiment_id;
-  // index.html to experiment_id. A missing test ID: an error on dev.html
-  // (its uploads would be lost), a warning on index.html. A test ID equal
-  // to the real one: a warning (expected until the real experiments are
-  // filled in, before data collection).
+  // THE DATAPIPE EXPERIMENTS AND THE SONA COMPLETION URLS (CONFIG.datapipe,
+  // CONFIG.sona).
+  //   - the two test experiments (test.responses, test.contact) must be
+  //     set: every dev.html session and test code uses
+  //     them (an error);
+  //   - the six real ones (pilot and main: participant, control, contact):
+  //     a placeholder ("[...]" or empty) is an ERROR on index.html when
+  //     debug is off, else a warning (dev.html never uses them); a set ID
+  //     must be 12 letters or digits;
+  //   - any real ID equal to a test ID, or two real IDs equal: an error;
+  //   - conditions: a whole number of 1 or more;
+  //   - the four SONA completion URLs: a placeholder as for the IDs; a set
+  //     URL (the test one may be empty) must start with https:// and end
+  //     in "survey_code=";
+  //   - sona.progress_url: an https:// address (an error otherwise);
+  //   - sona.short_test_link_id: '' or a test study code's link_id
+  //     ('test_participant_study' or 'test_control_study'); else an error.
   // =======================================================================
-  function checkTestTargets(cfg, opts) {
+  // =======================================================================
+  // THE SAVE NOTIFICATIONS (CONFIG.notify.url, src/notify.js): empty is a
+  // warning (notifications off); set, it must be an Apps Script web app
+  // address, https://script.google.com/macros/s/<id>/exec (an error
+  // otherwise).
+  // =======================================================================
+  function checkNotify(cfg) {
     var errors = [], warnings = [];
-    opts = opts || {};
-    [['datapipe', 'responses'], ['contact_datapipe', 'contact file']].forEach(function (x) {
-      var d = cfg[x[0]] || {};
-      if (!d.test_experiment_id) {
-        (opts.devMode ? errors : warnings).push('CONFIG.' + x[0] + '.test_experiment_id is ' +
-          'empty: dev.html uploads (' + x[1] + ') go only to the test experiment, so ' +
-          'they would be lost.');
-      } else if (d.experiment_id && d.test_experiment_id === d.experiment_id) {
-        warnings.push('CONFIG.' + x[0] + '.experiment_id is still the test experiment (' +
-          d.experiment_id + '). Put the real DataPipe experiment there before data ' +
-          'collection; keep test_experiment_id as it is.');
+    var u = cfg.notify && cfg.notify.url;
+    if (!u) {
+      warnings.push('CONFIG.notify.url is empty: no save notifications (tools/notify/README.md).');
+    } else if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(String(u))) {
+      errors.push('CONFIG.notify.url "' + u + '" must be an Apps Script web app address: ' +
+                  'https://script.google.com/macros/s/<id>/exec');
+    }
+    return { errors: errors, warnings: warnings };
+  }
+
+  var ID_RE = /^[A-Za-z0-9]{12}$/;
+  function _placeholder(v) {
+    return typeof v !== 'string' || !v.trim() || /^\[.*\]$/.test(v.trim());
+  }
+
+  function checkDataPipe(cfg, opts) {
+    var errors = [], warnings = [];
+    var strict = !cfg.debug && !(opts && opts.devMode);
+    var D = cfg.datapipe || {};
+    var T = D.test || {};
+    ['responses', 'contact'].forEach(function (k) {
+      if (_placeholder(T[k])) {
+        errors.push('CONFIG.datapipe.test.' + k + ' is empty: dev.html sessions, test codes ' +
+                    'upload there.');
+      } else if (!ID_RE.test(T[k])) {
+        errors.push('CONFIG.datapipe.test.' + k + ' "' + T[k] + '" is not a DataPipe ' +
+                    'experiment ID (12 letters or digits).');
       }
     });
+    var real = [];
+    ['pilot', 'main'].forEach(function (phase) {
+      var P = D[phase] || {};
+      ['participant', 'control', 'contact'].forEach(function (k) {
+        var name = 'CONFIG.datapipe.' + phase + '.' + k, v = P[k];
+        if (_placeholder(v)) {
+          (strict ? errors : warnings).push(name + ' is still a placeholder (' + v + '). Put ' +
+            'the real DataPipe experiment ID there before recruiting' +
+            (strict ? ' (debug is off).' : '; on index.html with debug off this is an error.'));
+          return;
+        }
+        if (!ID_RE.test(v)) {
+          errors.push(name + ' "' + v + '" is not a DataPipe experiment ID (12 letters or digits).');
+          return;
+        }
+        if (v === T.responses || v === T.contact) {
+          errors.push(name + ' is a TEST experiment (' + v + '). Real and test experiments ' +
+                      'must be different.');
+        }
+        real.forEach(function (r) {
+          if (r.v === v) errors.push(name + ' is the same experiment as ' + r.name + ' (' + v + ').');
+        });
+        real.push({ name: name, v: v });
+      });
+    });
+    if (!(typeof D.conditions === 'number' && Math.floor(D.conditions) === D.conditions &&
+          D.conditions >= 1)) {
+      errors.push('CONFIG.datapipe.conditions must be a whole number of 1 or more (the ' +
+                  'number of conditions set on the responses experiments; 128).');
+    }
+
+    var U = (cfg.sona && cfg.sona.completion_urls) || {};
+    function url(name, v, mayBeEmpty) {
+      if (mayBeEmpty && (v === '' || v === null || v === undefined)) return;
+      if (_placeholder(v)) {
+        (strict ? errors : warnings).push(name + ' is still a placeholder (' + v + '). Put ' +
+          "the SONA study's client-side completion URL there, ending in survey_code=" +
+          (strict ? ' (debug is off).' : '; on index.html with debug off this is an error.'));
+        return;
+      }
+      if (/SonaAPI\.svc|\/WebstudyCredit/i.test(v)) {
+        errors.push(name + ' "' + v + '" is SONA\'s SERVER-SIDE completion URL; use the ' +
+                    'client-side one (webstudy_credit.aspx...survey_code=).');
+      } else if (/survey_code=X+$/i.test(v)) {
+        errors.push(name + ' "' + v + '" still ends in SONA\'s placeholder (X\'s): remove ' +
+                    'them, so the URL ends in "survey_code=".');
+      } else if (!/^https:\/\/[^\s]+survey_code=$/.test(v)) {
+        errors.push(name + ' "' + v + '" must start with https:// and end in "survey_code=" ' +
+                    "(SONA's client-side completion URL without the trailing X's).");
+      }
+    }
+    ['pilot', 'main'].forEach(function (phase) {
+      ['participant', 'control'].forEach(function (g) {
+        url('CONFIG.sona.completion_urls.' + phase + '.' + g, (U[phase] || {})[g], false);
+      });
+    });
+    url('CONFIG.sona.completion_urls.test', U.test, true);
+
+    var S = cfg.sona || {};
+    if (!(typeof S.progress_url === 'string' && /^https:\/\/\S+$/.test(S.progress_url))) {
+      errors.push('CONFIG.sona.progress_url "' + S.progress_url + '" must be an https:// ' +
+                  "address (SONA's progress page).");
+    }
+    var st = S.short_test_link_id;
+    if (!(st === '' || st === undefined || st === null ||
+          /^test_(participant|control)_study$/.test(st))) {
+      errors.push('CONFIG.sona.short_test_link_id "' + st + '" must be a test study ' +
+                  "code's link_id (test_participant_study or test_control_study), or ''.");
+    }
     return { errors: errors, warnings: warnings };
   }
 
@@ -1128,14 +1236,9 @@ var Validate = (function () {
         }
       }
     }
-    if ((P.collect_name || P.collect_email) &&
-        Platform.contactStorage() === 'datapipe' &&
-        !(CONFIG.contact_datapipe && CONFIG.contact_datapipe.experiment_id)) {
-      errors.push('Name/email collection is on but CONFIG.contact_datapipe.' +
-                  'experiment_id is empty — contact details would be lost.');
-    }
     _checkPlatform(P, errors, warnings);
-    add(checkTestTargets(CONFIG, { devMode: !!window.DEV_MODE }));
+    add(checkDataPipe(CONFIG, { devMode: !!window.DEV_MODE }));
+    add(checkNotify(CONFIG));
 
     // --- Summary ---------------------------------------------------------
     // (The practice values throw when design.json lacks them; that is
@@ -1169,6 +1272,8 @@ var Validate = (function () {
       link_status:    Loader.linkStatus().status,
       link_id:        Loader.linkId(),
       link_phase:     Loader.linkPhase(),
+      study_code:     Loader.isStudy(),
+      sona_id:        Loader.sonaId(),
       link_codes:     Loader.codesFile().loaded ? Loader.codesFile().count : null,
     };
 
@@ -1288,7 +1393,8 @@ var Validate = (function () {
     checkText:    checkText,
     checkConfig:  checkConfig,
     checkLinkCodes: checkLinkCodes,
-    checkTestTargets: checkTestTargets,
+    checkDataPipe: checkDataPipe,
+    checkNotify:   checkNotify,
     checkImageNames: checkImageNames,
   };
 })();

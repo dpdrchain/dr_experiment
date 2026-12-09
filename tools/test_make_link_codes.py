@@ -221,6 +221,70 @@ class LinkCodes(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn('Nothing to add', out)
 
+    # -- study codes (SONA) ---------------------------------------------------
+
+    def test_study_codes_added_once(self):
+        self.first_run('--test', 2, '--pilot', 2, '--main', 2)
+        before = read_rows(self.table)
+        rc, out = run(*self.args('--extend', '--study', '--show'))
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Added 6 codes', out)
+        self.assertIn('study codes: 6', out)
+        after = read_rows(self.table)
+        cells = lambda rs: [[r[h] for h in mlc.COLUMNS] for r in rs]
+        self.assertEqual(cells(after[:len(before)]), cells(before))      # existing rows unchanged
+        study = after[len(before):]
+        self.assertEqual(sorted(r['link_id'] for r in study),
+                         sorted('%s_%s_study' % (p, g) for p in mlc.PHASES for g in mlc.GROUPS))
+        for r in study:
+            self.assertEqual(r['slot'], '')
+            self.assertRegex(r['code'], mlc.CODE_RE)
+            self.assertIn(r['code'], out)                               # --show prints the new ones
+        # Each opens to a study entry: phase and group, no slot.
+        pub = json.loads(self.pub.read_text())
+        for r in study:
+            d = mlc.decrypt_entry(r['code'], pub['codes'][mlc.lookup_key(r['code'])])
+            self.assertEqual((d['phase'], d['group'], d['slot'], d['kind']),
+                             (r['phase'], r['group'], None, 'study'))
+        out = self.verify_ok()
+        self.assertIn('study codes: 6', out)
+        manifest = self.manifest.read_text()
+        self.assertIn('main   participant  main_participant_study', manifest)
+        # Never made again: a second --study adds nothing and changes nothing.
+        snap = {p: p.read_bytes() for p in (self.table, self.pub, self.manifest)}
+        rc, out = run(*self.args('--extend', '--study'))
+        self.assertEqual(rc, 1, out)
+        self.assertIn('every study code exists already', out)
+        for p, b in snap.items():
+            self.assertEqual(p.read_bytes(), b)
+        # With more individual codes, --study is harmless: only the codes.
+        rc, out = run(*self.args('--extend', '--study', '--pilot', 1))
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Added 2 codes', out)
+        self.assertEqual([int(r['slot']) for r in read_rows(self.table)[-2:]], [3, 3])
+        self.verify_ok()
+
+    def test_study_codes_on_first_run(self):
+        self.first_run('--test', 1, '--pilot', 0, '--main', 0, '--study')
+        rows = read_rows(self.table)
+        self.assertEqual(len(rows), 2 + 6)
+        self.assertEqual(sum(1 for r in rows if r['slot'] == ''), 6)
+        self.verify_ok()
+
+    def test_study_row_edits_caught(self):
+        self.first_run('--test', 1, '--pilot', 1, '--main', 1, '--study')
+        rows = read_rows(self.table)
+        header = list(rows[0])
+        r = next(x for x in rows if x['link_id'] == 'main_control_study')
+        r['slot'] = '5'                                     # a study code given a slot
+        write_rows(self.table, rows, header)
+        self.verify_fails("link_id 'main_control_study' does not match")
+        r['slot'] = ''
+        r['group'] = 'participant'                          # two study codes for one study
+        r['link_id'] = 'main_participant_study'
+        write_rows(self.table, rows, header)
+        self.verify_fails('link_id main_participant_study also on line')
+
     def test_extend_refuses_when_files_disagree(self):
         self.first_run()
         rows = read_rows(self.table)

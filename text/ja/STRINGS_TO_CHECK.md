@@ -16,13 +16,310 @@ General rules that apply to every string (see the header of `text/en/instruction
 
 **Not listed here:** the ten rated words, which are the registered Japanese (霞がかった, 色あせた, ベールがかかったような, 生気のない, 現実味のない, 夢のような, 遠く感じる, 絵のような, 重苦しい, 不穏な). The four CDS items are listed (they are verbatim from the published Japanese CDS, so check them against that version rather than for style).
 
-The strings of the latest revision come first: the sentence asking participants to look at the fixation cross, on the screen before part 1's practice. Then those of the full-screen revision: the overlay that asks participants to return to full screen, and the episode questions' introduction (a sentence encouraging the optional questions). Then those of the code-link revision: the two link screens. Then those of the consent revision: the approved consent text (listed for reference, not to check) and the reminder on the episode screens. Then those of the resume and CDS revision (reload warning, resuming, completion message, the CDS items); then those of the text revision (formal register, no dashes, the set-up and brightness screens, optional episode questions, the practice texts by episode); then the v5b strings, then the v4 strings that are still in use, each listed once, under the revision that last changed it. The v4 anchoring, grid and normal-appearance grid strings were removed with those screens.
+The strings of the latest revision come first: the ID screen and the final screen of SONA sessions, and text corrections (the research assistant's review, and no invitation email for SONA participants). Then those of the SONA revision: the screen shown while the study is prepared, the "try again" screen, and the return to SONA. Then those of the fixation revision: the sentence asking participants to look at the fixation cross, on the screen before part 1's practice. Then those of the full-screen revision: the overlay that asks participants to return to full screen, and the episode questions' introduction (a sentence encouraging the optional questions). Then those of the code-link revision: the two link screens. Then those of the consent revision: the approved consent text (listed for reference, not to check) and the reminder on the episode screens. Then those of the resume and CDS revision (reload warning, resuming, completion message, the CDS items); then those of the text revision (formal register, no dashes, the set-up and brightness screens, optional episode questions, the practice texts by episode); then the v5b strings, then the v4 strings that are still in use, each listed once, under the revision that last changed it. The v4 anchoring, grid and normal-appearance grid strings were removed with those screens.
 
-## Latest revision: The fixation cross
+## Latest revision: SONA ID screen, end screen, and text corrections
+
+The ID screen and the final screen of SONA sessions, and corrections from the research assistant's review and for SONA (no invitation email), applied in both languages. Same register as the surrounding screens; full-width 、 throughout.
+
+- [ ] **1. instructions.js → `id.body_sona`**  
+  _New. The ID screen of a SONA session (a study link from SONA): the participant ID is filled in with the SONA ID and cannot be edited; name and email address are both required. Followed, as on every ID screen, by `id.privacy`. Japanese last sentence as revised._
+
+  English:
+
+  > Your SONA ID has been filled in automatically.
+  > 
+  > Please enter your **name** and **email address**; both are required. They are stored separately from your answers and used only to contact you about this study.
+
+  日本語（下書き）:
+
+  > SONAのIDは自動的に入力されています。
+  > 
+  > **お名前**と**メールアドレス**を入力してください（どちらも必須です）。これらの情報は回答データとは別に保存され、本研究に関するご連絡にのみ使用します。
+
+- [ ] **2. instructions.js → `id.id_label_sona`**  
+  _New. The label of the (read-only) ID field in a SONA session._
+
+  English:
+
+  > Participant ID (SONA ID)
+
+  日本語（下書き）:
+
+  > 参加者ID（SONAのID）
+
+- [ ] **3. instructions.js → `id.need_contact`**  
+  _New. Shown by the browser in a small bubble while the name or the email address is empty (SONA session)._
+
+  English:
+
+  > Please enter your name and email address.
+
+  日本語（下書き）:
+
+  > お名前とメールアドレスを入力してください。
+
+- [ ] **4. instructions.js → `end.body_sona`**  
+  _Changed. The first line of the thank-you screen of a SONA session, after the title (`end.title`)._
+
+  English:
+
+  > Thank you very much for taking part in this study.
+
+  日本語（下書き）:
+
+  > 本研究にご参加いただき、誠にありがとうございました。
+
+- [ ] **5. instructions.js → `end.sona_body`**  
+  _Changed (new wording). Follows `end.body_sona`, above the "Return to SONA" button; the page returns to SONA by itself after 5 seconds. Nothing about the reward._
+
+  English:
+
+  > Your responses have been saved. Please do not close this page: in a few seconds you will be returned to SONA, where your participation will be recorded. If this does not happen, please click the button below.
+
+  日本語（下書き）:
+
+  > 回答が保存されました。このページを閉じないでください。数秒後にSONAに戻り、そこで参加が記録されます。自動的に移動しない場合は、下のボタンをクリックしてください。
+
+- [ ] **6. instructions.js → `end.sona_progress`**  
+  _New. Below the "Return to SONA" button (thank-you screen, and the failure screen after the download). {PROGRESS_LINK} is `end.sona_progress_link`, a link that opens SONA's progress page in a new tab._
+
+  English:
+
+  > After returning to SONA, you can check your participation record on your {PROGRESS_LINK}.
+
+  日本語（下書き）:
+
+  > SONAに戻った後は、{PROGRESS_LINK}で参加の記録をご確認いただけます。
+
+- [ ] **7. instructions.js → `end.sona_progress_link`**  
+  _New. The linked words in `end.sona_progress`._
+
+  English:
+
+  > SONA progress page
+
+  日本語（下書き）:
+
+  > SONAの進捗ページ
+
+- [ ] **8. instructions.js → `end.fail_done_sona`**  
+  _Changed: ends with thanks for taking part. Failure screen of a SONA session, once the file has been downloaded._
+
+  English:
+
+  > The file has been downloaded. Thank you for taking part in the study.
+
+  日本語（下書き）:
+
+  > ダウンロードが完了しました。実験にご参加いただき、ありがとうございました。
+
+- [ ] **9. instructions.js → `end.fail_body`**  
+  _Changed: the first line is now "Please check your network connection." (it replaces "This is usually caused by a network problem."). {CONTACT} is the researcher's email address._
+
+  English:
+
+  > Please check your network connection.
+  > 
+  > Please download your responses with the button below and send the file by email to {CONTACT}.
+  > 
+  > **Please do not close this page until the file has downloaded.**
+
+  日本語（下書き）:
+
+  > 通信環境をお確かめください。
+  > 
+  > 下のボタンから回答をダウンロードし、そのファイルを {CONTACT} までメールでお送りください。
+  > 
+  > **ダウンロードが完了するまで、このページを閉じないでください。**
+
+- [ ] **10. instructions.js → `end.fail_done`**  
+  _Changed: ends with thanks for taking part. Failure screen (not SONA), once the file has been downloaded._
+
+  English:
+
+  > The file has been downloaded. Once you have emailed it, you may close this page. Thank you for taking part in the study.
+
+  日本語（下書き）:
+
+  > ダウンロードが完了しました。メールでお送りいただいた後、このページを閉じていただいて構いません。実験にご参加いただき、ありがとうございました。
+
+- [ ] **11. instructions.js → `link.invalid_body`**  
+  _Changed: SONA participants have no invitation email._
+
+  English:
+
+  > This link is not valid. Please open the study again from SONA, or from the link you received, without changing it. If it still does not work, please contact the researcher.
+
+  日本語（下書き）:
+
+  > このリンクは無効です。SONA、または受け取ったリンクから、変更せずにもう一度開いてください。それでも開けない場合は、実験者にご連絡ください。
+
+- [ ] **12. instructions.js → `id.invalid`**  
+  _Changed (individual-code sessions): no mention of the invitation email. Shown by the browser in a small bubble._
+
+  English:
+
+  > This ID was not recognised. Please check the ID you were given. Capital and small letters are distinguished.
+
+  日本語（下書き）:
+
+  > このIDを確認できませんでした。お知らせしたIDをご確認ください。大文字と小文字は区別されます。
+
+- [ ] **13. instructions.js → `id.body_no_pid`**  
+  _Changed: the first sentence no longer mentions the invitation email (individual-code sessions)._
+
+  English:
+
+  > Please enter your participant ID.
+  > 
+  > If you do not have it, please enter your **name** and **email address** instead. Providing all three is preferable.
+  > 
+  > Your name and email address are stored separately from your answers. They are used only to contact you about this study and, if you do not provide an ID, to link your answers to you.
+
+  日本語（下書き）:
+
+  > 参加者IDを入力してください。
+  > 
+  > IDがわからない場合は、代わりに**お名前**と**メールアドレス**を入力してください。3つすべてをご入力いただくことが望ましいです。
+  > 
+  > お名前とメールアドレスは回答データとは別に保存され、本研究に関するご連絡と、IDがない場合にあなたの回答を照合するためにのみ使用します。
+
+- [ ] **14. instructions.js → `id.body_no_pid_results_file`**  
+  _Changed, as `id.body_no_pid` (Pavlovia)._
+
+  English:
+
+  > Please enter your participant ID.
+  > 
+  > If you do not have it, please enter your **name** and **email address** instead. Providing all three is preferable.
+  > 
+  > Your name and email address are stored with your answers, which only the research team can access. They are used only to contact you about this study and, if you do not provide an ID, to link your answers to you.
+
+  日本語（下書き）:
+
+  > 参加者IDを入力してください。
+  > 
+  > IDがわからない場合は、代わりに**お名前**と**メールアドレス**を入力してください。3つすべてをご入力いただくことが望ましいです。
+  > 
+  > お名前とメールアドレスは回答データと一緒に保存され、研究チームのみが閲覧できます。本研究に関するご連絡と、IDがない場合にあなたの回答を照合するためにのみ使用します。
+
+- [ ] **15. instructions.js → `screen.small_title`**  
+  _Changed._
+
+  English:
+
+  > The window is too small
+
+  日本語（下書き）:
+
+  > ウィンドウが小さすぎます
+
+- [ ] **16. instructions.js → `screen.small_body`**  
+  _Changed: the second paragraph no longer mentions the invitation; must NOT mention the pictures._
+
+  English:
+
+  > This study requires a window of a minimum size, so that it is shown under similar conditions for everyone. This window is smaller than that.
+  > 
+  > Please make your browser window larger, or use a computer with a larger screen, and then open the study again.
+  > 
+  > If your browser is zoomed in, setting the zoom back to 100% (Ctrl + 0, or &#8984; + 0 on a Mac) may be sufficient.
+
+  日本語（下書き）:
+
+  > この実験では、すべての参加者に同様の条件で表示されるよう、一定以上の大きさのウィンドウが必要です。このウィンドウはそれより小さくなっています。
+  > 
+  > ブラウザのウィンドウを大きくするか、より大きな画面のコンピュータを使用して、もう一度実験を開いてください。
+  > 
+  > ブラウザが拡大表示になっている場合は、表示倍率を100%に戻す（Ctrl + 0、Macでは &#8984; + 0）だけで解決する場合があります。
+
+## SONA revision: Recruiting through SONA
+
+Participants recruited through SONA open the same link for everyone in a SONA study. After the ID screen, the experiment asks DataPipe which version of the study the session uses; while it waits, a short message is shown, and if the request fails, a "try again" screen. At the end, after the responses have been saved, the participant is returned to SONA, where the participation is recorded. These strings appear only in SONA sessions. Same register as the saving and failure screens (`end.*`).
+
+- [ ] **17. instructions.js → `condition.wait`**  
+  _New. Shown for a moment after the ID screen, while the experiment asks DataPipe which version of the study this session uses (SONA sessions only)._
+
+  English:
+
+  > Please wait a moment.
+
+  日本語（下書き）:
+
+  > 少々お待ちください。
+
+- [ ] **18. instructions.js → `condition.retry_title`**  
+  _New. The "try again" screen, when that request fails (a connection problem). The participant cannot continue until it succeeds._
+
+  English:
+
+  > Please try again in a few minutes
+
+  日本語（下書き）:
+
+  > しばらくしてから、もう一度お試しください
+
+- [ ] **19. instructions.js → `condition.retry_body`**  
+  _New._
+
+  English:
+
+  > The study could not be prepared because of a connection problem. Please wait a few minutes, then click the button below to try again. Your answers so far have been kept.
+
+  日本語（下書き）:
+
+  > 通信の問題により、実験の準備ができませんでした。数分お待ちいただいてから、下のボタンをクリックして、もう一度お試しください。これまでのご回答は保持されています。
+
+- [ ] **20. instructions.js → `condition.retry_again`**  
+  _New. Added under the body from the second failure on. {CONTACT} is the researcher's email address._
+
+  English:
+
+  > The study could still not be prepared. Please wait a few more minutes and try again. If the problem continues, please contact {CONTACT}.
+
+  日本語（下書き）:
+
+  > 実験の準備がまだできませんでした。さらに数分お待ちいただいてから、もう一度お試しください。問題が続く場合は、{CONTACT}までご連絡ください。
+
+- [ ] **21. instructions.js → `condition.retry_button`**  
+  _New. The button of the "try again" screen._
+
+  English:
+
+  > Try again
+
+  日本語（下書き）:
+
+  > もう一度試す
+
+- [ ] **22. instructions.js → `end.sona_button`**  
+  _New. The button that returns to SONA at once (thank-you screen), or after the download (failure screen)._
+
+  English:
+
+  > Return to SONA now
+
+  日本語（下書き）:
+
+  > 今すぐSONAに戻る
+
+- [ ] **23. instructions.js → `end.sona_after_download`**  
+  _New. On the failure screen of a SONA session: appears under the email instruction once the file has been downloaded, with the button. There is no automatic return in this case._
+
+  English:
+
+  > After you have emailed the file, please click the button below to return to SONA, where your participation will be recorded.
+
+  日本語（下書き）:
+
+  > ファイルをメールで送信された後、下のボタンをクリックしてSONAに戻ってください。SONAで参加が記録されます。
+
+## Fixation revision: The fixation cross
 
 Every image trial starts with a small cross (+) in the centre of the screen for half a second (`CONFIG.timing.fixation_ms`). This sentence asks participants to look at it. It appears once, on the screen before part 1's practice (`practice.title`), directly after the arrow-key line (`practice.keys_line`) and before the number of practice trials (`practice.count_line`), for every episode and both groups. Part 2's introduction is unchanged. Same register as the arrow-key line.
 
-- [ ] **1. instructions.js → `practice.fixation_line`**  
+- [ ] **24. instructions.js → `practice.fixation_line`**  
   _New._
 
   English:
@@ -37,7 +334,7 @@ Every image trial starts with a small cross (+) in the centre of the screen for 
 
 The overlay appears whenever the page leaves full screen during the session (from the full-screen screen until the responses are saved). The task is paused under it until the participant clicks the button. `screen.return_failed` is added under the body when the browser refuses; the overlay stays. Same register as the full-screen screen (`screen.fs_*`).
 
-- [ ] **2. instructions.js → `screen.return_title`**  
+- [ ] **25. instructions.js → `screen.return_title`**  
   _New._
 
   English:
@@ -48,7 +345,7 @@ The overlay appears whenever the page leaves full screen during the session (fro
 
   > 全画面表示に戻してください
 
-- [ ] **3. instructions.js → `screen.return_body`**  
+- [ ] **26. instructions.js → `screen.return_body`**  
   _New._
 
   English:
@@ -59,7 +356,7 @@ The overlay appears whenever the page leaves full screen during the session (fro
 
   > この実験は全画面表示で行う必要があります。下のボタンをクリックして、続けてください。
 
-- [ ] **4. instructions.js → `screen.return_button`**  
+- [ ] **27. instructions.js → `screen.return_button`**  
   _New._
 
   English:
@@ -70,7 +367,7 @@ The overlay appears whenever the page leaves full screen during the session (fro
 
   > 全画面表示に戻す
 
-- [ ] **5. instructions.js → `screen.return_failed`**  
+- [ ] **28. instructions.js → `screen.return_failed`**  
   _New. Only when the browser refuses to return to full screen._
 
   English:
@@ -81,7 +378,7 @@ The overlay appears whenever the page leaves full screen during the session (fro
 
   > 全画面表示に戻すことができませんでした。もう一度ボタンをクリックしてください。それでも戻らない場合は、実験者にご連絡ください。
 
-- [ ] **6. instructions.js → `episodes.questions_intro`**  
+- [ ] **29. instructions.js → `episodes.questions_intro`**  
   _Changed: after the sentence saying the optional questions may be left blank, a sentence encouraging participants to answer them (the wording given by the research team, used exactly). Shown just above the fields on every recalled episode screen._
 
   English:
@@ -96,7 +393,7 @@ The overlay appears whenever the page leaves full screen during the session (fro
 
 Links now carry one code instead of the participant ID, group and slot. These two screens replace "Incomplete link" (`link.missing_*`, removed). Both stop the session before anything is shown or recorded. The second one must not suggest that the participant's link is wrong.
 
-- [ ] **7. instructions.js → `link.invalid_title`**  
+- [ ] **30. instructions.js → `link.invalid_title`**  
   _A missing, unknown, malformed or edited code._
 
   English:
@@ -107,17 +404,7 @@ Links now carry one code instead of the participant ID, group and slot. These tw
 
   > リンクが無効です
 
-- [ ] **8. instructions.js → `link.invalid_body`**
-
-  English:
-
-  > This link is not valid. Please open the link from your invitation email exactly as it was sent. If it still does not work, please contact the researcher.
-
-  日本語（下書き）:
-
-  > このリンクは無効です。案内メールに記載されたリンクを、送信されたとおりにそのまま開いてください。それでも開けない場合は、実験者にご連絡ください。
-
-- [ ] **9. instructions.js → `link.unchecked_title`**  
+- [ ] **31. instructions.js → `link.unchecked_title`**  
   _The code could not be checked at all (the link-code file could not be loaded, or the browser lacks the means). Not the participant's fault._
 
   English:
@@ -128,7 +415,7 @@ Links now carry one code instead of the participant ID, group and slot. These tw
 
   > リンクを確認できませんでした
 
-- [ ] **10. instructions.js → `link.unchecked_body`**
+- [ ] **32. instructions.js → `link.unchecked_body`**
 
   English:
 
@@ -309,7 +596,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Resume and CDS revision: Reload warning, resume screen, completion message
 
-- [ ] **11. instructions.js → `session.reload_warning`**  
+- [ ] **33. instructions.js → `session.reload_warning`**  
   _New. On the set-up screen, before block 1's practice and on the resume screen._
 
   English:
@@ -320,7 +607,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 回答が保存されたことが最後の画面で確認されるまで、このページを再読み込みしたり閉じたりしないでください。再読み込みしたり閉じたりすると実験が中断され、回答が失われる可能性があります。
 
-- [ ] **12. instructions.js → `session.resume_title`**  
+- [ ] **34. instructions.js → `session.resume_title`**  
   _New. Shown when the link of an unfinished session is opened again in the same browser._
 
   English:
@@ -331,7 +618,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 実験が中断されました
 
-- [ ] **13. instructions.js → `session.resume_body`**  
+- [ ] **35. instructions.js → `session.resume_body`**  
   _New. Only Continue is offered. 保持されており (kept in this browser), not 保存 (which could suggest the server)._
 
   English:
@@ -346,7 +633,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 続けると、全画面表示に戻ります。
 
-- [ ] **14. instructions.js → `session.resume_button`**  
+- [ ] **36. instructions.js → `session.resume_button`**  
   _New._
 
   English:
@@ -357,7 +644,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 続ける
 
-- [ ] **15. instructions.js → `session.completed`**  
+- [ ] **37. instructions.js → `session.completed`**  
   _New. Shown, and nothing else, when the link of a completed session is opened again in the same browser._
 
   English:
@@ -370,7 +657,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Resume and CDS revision: CDS items (replace the state items)
 
-- [ ] **16. instructions.js → `cds.instructions`**  
+- [ ] **38. instructions.js → `cds.instructions`**  
   _VERBATIM from the published Japanese CDS; please check it against the version the participants complete, not for style. Note the half-width parentheses and the space before はっきり, kept as given._
 
   English:
@@ -389,7 +676,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > それぞれの質問に、その最もあてはまるものを選択して答えてください。 はっきりと分からない場合には、推測でもかまいません。
 
-- [ ] **17. instructions.js → `cds.items.0.label`**  
+- [ ] **39. instructions.js → `cds.items.0.label`**  
   _Item 2. VERBATIM from the published Japanese CDS; please check it against the version the participants complete, not for style._
 
   English:
@@ -400,7 +687,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 私に見えているものは「平面的」で「生気がない」ように感じられる。まるで絵や写真のようである。
 
-- [ ] **18. instructions.js → `cds.items.1.label`**  
+- [ ] **40. instructions.js → `cds.items.1.label`**  
   _Item 13. VERBATIM from the published Japanese CDS; please check it against the version the participants complete, not for style._
 
   English:
@@ -411,7 +698,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > まるで、自分と外の世界との間にベールがかかっているかのように、自分の周囲が、自分から隔てられている、あるいは、現実でないような感じがする。
 
-- [ ] **19. instructions.js → `cds.items.2.label`**  
+- [ ] **41. instructions.js → `cds.items.2.label`**  
   _Item 19. VERBATIM from the published Japanese CDS; please check it against the version the participants complete, not for style._
 
   English:
@@ -422,7 +709,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 自分の周りのものが小さく、あるいは、ずっと遠くに見える。
 
-- [ ] **20. instructions.js → `cds.items.3.label`**  
+- [ ] **42. instructions.js → `cds.items.3.label`**  
   _Item 29. VERBATIM from the published Japanese CDS; please check it against the version the participants complete, not for style._
 
   English:
@@ -433,7 +720,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > もともと慣れ親しんでいた場所が、まるで見たことのない知らない場所のように見える。
 
-- [ ] **21. instructions.js → `cds.freq_options`**  
+- [ ] **43. instructions.js → `cds.freq_options`**  
   _Frequency 0 to 4, in this order. VERBATIM from the published Japanese CDS; please check it against the version the participants complete, not for style._
 
   English:
@@ -444,7 +731,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > まったくない,めったにない,ときどき,とてもよく,いつも
 
-- [ ] **22. instructions.js → `cds.dur_heading`**  
+- [ ] **44. instructions.js → `cds.dur_heading`**  
   _**PLEASE CHECK:** the heading above the duration options. The English is “In general, it lasts:”; the Japanese is 持続時間, as given._
 
   English:
@@ -455,7 +742,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 持続時間
 
-- [ ] **23. instructions.js → `cds.dur_options`**  
+- [ ] **45. instructions.js → `cds.dur_options`**  
   _Duration 1 to 6, in this order. VERBATIM from the published Japanese CDS; please check it against the version the participants complete, not for style._
 
   English:
@@ -466,7 +753,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 数秒間,数分間,数時間,一日程度,数日程度,一週間以上
 
-- [ ] **24. instructions.js → `cds.incomplete`**  
+- [ ] **46. instructions.js → `cds.incomplete`**  
   _New (not part of the CDS). Shown until every item is complete._
 
   English:
@@ -477,7 +764,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 続けるには、すべての項目にお答えください。経験のある項目については、持続時間も選択してください。
 
-- [ ] **25. instructions.js → `cds.button_submit`**  
+- [ ] **47. instructions.js → `cds.button_submit`**  
   _New._
 
   English:
@@ -490,7 +777,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Full screen and window check
 
-- [ ] **26. instructions.js → `screen.fs_body`**  
+- [ ] **48. instructions.js → `screen.fs_body`**  
   _Changed: a neutral reason (同様の条件で表示されるよう); must NOT mention the pictures._
 
   English:
@@ -505,28 +792,9 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 実験が終わるまで、全画面表示のままにしてください。
 
-- [ ] **27. instructions.js → `screen.small_body`**  
-  _Changed: a neutral reason; must NOT mention the pictures._
-
-  English:
-
-  > This study requires a window of a minimum size, so that it is shown under similar conditions for everyone. This window is smaller than that.
-  > 
-  > Please make your browser window larger, or use a computer with a larger screen, and then open the link from your invitation again.
-  > 
-  > If your browser is zoomed in, setting the zoom back to 100% (Ctrl + 0, or &#8984; + 0 on a Mac) may be sufficient.
-
-  日本語（下書き）:
-
-  > この実験では、すべての参加者に同様の条件で表示されるよう、一定以上の大きさのウィンドウが必要です。このウィンドウはそれより小さくなっています。
-  > 
-  > ブラウザのウィンドウを大きくするか、より大きな画面のコンピュータを使用して、案内メールのリンクをもう一度開いてください。
-  > 
-  > ブラウザが拡大表示になっている場合は、表示倍率を100%に戻す（Ctrl + 0、Macでは &#8984; + 0）だけで解決する場合があります。
-
 ## Texts, set-up and practice revision: Set-up screen (new, before the brightness screen)
 
-- [ ] **28. instructions.js → `calibration.setup_title`**  
+- [ ] **49. instructions.js → `calibration.setup_title`**  
   _New. Must not mention the pictures._
 
   English:
@@ -537,7 +805,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > はじめる前に
 
-- [ ] **29. instructions.js → `calibration.setup_body`**  
+- [ ] **50. instructions.js → `calibration.setup_body`**  
   _New. Position, distractions, laptops and desktops alike. Must not mention the pictures._
 
   English:
@@ -558,7 +826,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Brightness screen
 
-- [ ] **30. instructions.js → `calibration.brightness_intro`**  
+- [ ] **51. instructions.js → `calibration.brightness_intro`**  
   _Changed: no longer mentions the pictures or their darker areas; a neutral reason instead._
 
   English:
@@ -569,7 +837,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > すべての参加者に同様の条件で表示されるよう、画面の明るさを**最大**に設定し、実験中はそのままにしてください。
 
-- [ ] **31. instructions.js → `calibration.brightness_charger`**  
+- [ ] **52. instructions.js → `calibration.brightness_charger`**  
   _New._
 
   English:
@@ -580,7 +848,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > **充電器：**多くの機器はバッテリーで動作しているときに画面を暗くするため、コンピュータを充電器に接続してください。
 
-- [ ] **32. instructions.js → `calibration.brightness_auto`**  
+- [ ] **53. instructions.js → `calibration.brightness_auto`**  
   _New. True Tone and Night Shift are the names Apple uses in its Japanese settings; please check the other feature names are the ones Japanese users see (明るさの自動調節, ナイトモード, ブルーライトカット, バッテリー節約機能)._
 
   English:
@@ -591,7 +859,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > **自動機能：**可能であれば、明るさの自動調節（アダプティブブライトネス、自動輝度調整などとも呼ばれます）、True Tone、Night Shift やナイトモード、ブルーライトカット、バッテリー節約機能をオフにしてください。これらがオンになっているかわからない場合は、そのままお進みいただいて構いません。
 
-- [ ] **33. instructions.js → `calibration.brightness_lighting`**  
+- [ ] **54. instructions.js → `calibration.brightness_lighting`**  
   _New._
 
   English:
@@ -602,7 +870,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > **照明：**明るく安定した照明のある部屋でご参加ください。変化する日差しや、画面に直接当たる光は避けてください。画面は部屋の明るさに合わせて明るさを調節することがあります。
 
-- [ ] **34. instructions.js → `calibration.lighting_checkbox`**  
+- [ ] **55. instructions.js → `calibration.lighting_checkbox`**  
   _New. Second required checkbox, recorded as lighting_confirmed._
 
   English:
@@ -615,7 +883,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Screen calibration
 
-- [ ] **35. instructions.js → `calibration.gamma_intro`**  
+- [ ] **56. instructions.js → `calibration.gamma_intro`**  
   _Changed: the sentence about sitting back or squinting (少し離れて見たり、目を細めたり) is removed._
 
   English:
@@ -630,7 +898,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 2つのパターンが並んで表示されます。右側を調整して、2つが同じ灰色に見えるようにしてください。
 
-- [ ] **36. instructions.js → `calibration.gamma_prompt`**  
+- [ ] **57. instructions.js → `calibration.gamma_prompt`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -641,7 +909,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 2つの四角が同じ灰色に見えるまで右の四角を調整し、**「確定」**を押してください。
 
-- [ ] **37. instructions.js → `calibration.gamma_hint`**  
+- [ ] **58. instructions.js → `calibration.gamma_hint`**  
   _Changed slightly: “and” between the keys; formal._
 
   English:
@@ -654,7 +922,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Participant details
 
-- [ ] **38. instructions.js → `id.body`**  
+- [ ] **59. instructions.js → `id.body`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -665,7 +933,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 案内メールに記載された参加者IDを入力してください。メール内のリンクからこのページを開いた場合は、すでに入力されています。
 
-- [ ] **39. instructions.js → `id.id_hint`**  
+- [ ] **60. instructions.js → `id.id_hint`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -676,18 +944,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > R_ に続いて英数字15文字です。大文字と小文字は区別されます。
 
-- [ ] **40. instructions.js → `id.invalid`**  
-  _Changed: no dash; two sentences._
-
-  English:
-
-  > This ID was not recognised. Please check your invitation email. Capital and small letters are distinguished.
-
-  日本語（下書き）:
-
-  > このIDを確認できませんでした。案内メールをご確認ください。大文字と小文字は区別されます。
-
-- [ ] **41. instructions.js → `id.optional_note`**  
+- [ ] **61. instructions.js → `id.optional_note`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -698,7 +955,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > **お名前**と**メールアドレス**の入力は**任意**です。入力された場合は回答データとは別に保存され、本研究に関するご連絡にのみ使用します。
 
-- [ ] **42. instructions.js → `id.optional_note_results_file`**  
+- [ ] **62. instructions.js → `id.optional_note_results_file`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -709,45 +966,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > **お名前**と**メールアドレス**の入力は**任意**です。入力された場合は回答データと一緒に保存され（研究チームのみが閲覧できます）、本研究に関するご連絡にのみ使用します。
 
-- [ ] **43. instructions.js → `id.body_no_pid`**  
-  _Changed: “Providing all three is preferable” (ご入力いただくことが望ましいです)._
-
-  English:
-
-  > Please enter your participant ID from your invitation email.
-  > 
-  > If you do not have it, please enter your **name** and **email address** instead. Providing all three is preferable.
-  > 
-  > Your name and email address are stored separately from your answers. They are used only to contact you about this study and, if you do not provide an ID, to link your answers to you.
-
-  日本語（下書き）:
-
-  > 案内メールに記載された参加者IDを入力してください。
-  > 
-  > IDがわからない場合は、代わりに**お名前**と**メールアドレス**を入力してください。3つすべてをご入力いただくことが望ましいです。
-  > 
-  > お名前とメールアドレスは回答データとは別に保存され、本研究に関するご連絡と、IDがない場合にあなたの回答を照合するためにのみ使用します。
-
-- [ ] **44. instructions.js → `id.body_no_pid_results_file`**  
-  _Pavlovia version; the same change._
-
-  English:
-
-  > Please enter your participant ID from your invitation email.
-  > 
-  > If you do not have it, please enter your **name** and **email address** instead. Providing all three is preferable.
-  > 
-  > Your name and email address are stored with your answers, which only the research team can access. They are used only to contact you about this study and, if you do not provide an ID, to link your answers to you.
-
-  日本語（下書き）:
-
-  > 案内メールに記載された参加者IDを入力してください。
-  > 
-  > IDがわからない場合は、代わりに**お名前**と**メールアドレス**を入力してください。3つすべてをご入力いただくことが望ましいです。
-  > 
-  > お名前とメールアドレスは回答データと一緒に保存され、研究チームのみが閲覧できます。本研究に関するご連絡と、IDがない場合にあなたの回答を照合するためにのみ使用します。
-
-- [ ] **45. instructions.js → `id.privacy`**  
+- [ ] **63. instructions.js → `id.privacy`**  
   _New. Shown on the ID screen in every variant._
 
   English:
@@ -758,7 +977,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > あなたの個人情報が研究チーム以外の人に共有されることはありません。
 
-- [ ] **46. instructions.js → `id.retry_hint`**  
+- [ ] **64. instructions.js → `id.retry_hint`**  
   _Changed: “enter it again” (もう一度入力できます)._
 
   English:
@@ -771,7 +990,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Episode selection
 
-- [ ] **47. instructions.js → `episodes.screens.participant.derealization.body`**  
+- [ ] **65. instructions.js → `episodes.screens.participant.derealization.body`**  
   _Formal register (お書きください). Participants only._
 
   English:
@@ -786,7 +1005,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > あとで見てそれとわかるように、下の欄にいくつかの言葉でお書きください（どこにいたか、何をしていたか、など）。その後の質問は、そのエピソードを思い出しやすくするためのものです。
 
-- [ ] **48. instructions.js → `episodes.screens.participant.ordinary.body`**  
+- [ ] **66. instructions.js → `episodes.screens.participant.ordinary.body`**  
   _Formal register; no dashes in the English. Participants only._
 
   English:
@@ -801,7 +1020,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > あとで見てそれとわかるように、下の欄にいくつかの言葉でお書きください。その後の質問は、そのエピソードを思い出しやすくするためのものです。
 
-- [ ] **49. instructions.js → `episodes.screens.control.ordinary.body`**  
+- [ ] **67. instructions.js → `episodes.screens.control.ordinary.body`**  
   _Formal register. Controls: must NOT mention an interview._
 
   English:
@@ -816,7 +1035,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > あとで見てそれとわかるように、下の欄にいくつかの言葉でお書きください（どこにいたか、何をしていたか、など）。その後の質問は、そのエピソードを思い出しやすくするためのものです。
 
-- [ ] **50. instructions.js → `episodes.optional_tag`**  
+- [ ] **68. instructions.js → `episodes.optional_tag`**  
   _New. Shown after the label of when / how long / where._
 
   English:
@@ -827,7 +1046,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > （任意）
 
-- [ ] **51. instructions.js → `episodes.incomplete`**  
+- [ ] **69. instructions.js → `episodes.incomplete`**  
   _Changed: the words, the tone and the intensity are required._
 
   English:
@@ -840,7 +1059,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Reinstatement
 
-- [ ] **52. instructions.js → `reinstate.body.derealization`**  
+- [ ] **70. instructions.js → `reinstate.body.derealization`**  
   _Formal register (できるだけ詳しく). Participants only._
 
   English:
@@ -859,7 +1078,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > どこにいたか、周りに何があったか、何をしていたかなど、できるだけ詳しく思い出してください。
 
-- [ ] **53. instructions.js → `reinstate.body.ordinary`**  
+- [ ] **71. instructions.js → `reinstate.body.ordinary`**  
   _Formal register. Must NOT mention an interview._
 
   English:
@@ -880,7 +1099,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Practice
 
-- [ ] **54. instructions.js → `practice.body.derealization`**  
+- [ ] **72. instructions.js → `practice.body.derealization`**  
   _LOAD-BEARING. New, before part 1 when it is the derealization episode. Bold: 同じ場所, あなたのエピソードが起きた場所ではありません, その場所の見え方だけであり、写っているものは同じです._
 
   English:
@@ -903,7 +1122,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 正解・不正解はありません。最初の印象に従ってお答えください。
 
-- [ ] **55. instructions.js → `practice.body.ordinary`**  
+- [ ] **73. instructions.js → `practice.body.ordinary`**  
   _LOAD-BEARING. New, before part 1 when it is the ordinary episode. Must NOT mention an interview._
 
   English:
@@ -926,7 +1145,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 正解・不正解はありません。最初の印象に従ってお答えください。
 
-- [ ] **56. instructions.js → `practice.body.expectation`**  
+- [ ] **74. instructions.js → `practice.body.expectation`**  
   _LOAD-BEARING. New, before part 1 when it is the expectation. Must NOT mention an interview._
 
   English:
@@ -945,7 +1164,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 正解・不正解はありません。最初の印象に従ってお答えください。
 
-- [ ] **57. instructions.js → `practice.keys_line`**  
+- [ ] **75. instructions.js → `practice.keys_line`**  
   _New (was the end of practice.body)._
 
   English:
@@ -956,7 +1175,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > **←** と **→** の矢印キーで、左または右の画像を選んでください。
 
-- [ ] **58. instructions.js → `practice.count_line`**  
+- [ ] **76. instructions.js → `practice.count_line`**  
   _New (was the end of practice.body). {N} = 3._
 
   English:
@@ -967,7 +1186,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > まず{N}回の練習から始めます。
 
-- [ ] **59. instructions.js → `practice.intro_b2`**  
+- [ ] **77. instructions.js → `practice.intro_b2`**  
   _New (was practice.body_b2, without the count)._
 
   English:
@@ -978,7 +1197,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 2つ目のパートも、1つ目と同じ方法で進みます。
 
-- [ ] **60. instructions.js → `practice.body_b2.derealization`**  
+- [ ] **78. instructions.js → `practice.body_b2.derealization`**  
   _LOAD-BEARING. New, before part 2, after the new question. Participants only._
 
   English:
@@ -989,7 +1208,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 前のパートと同様に、画像に写っているのはあなたのエピソードが起きた場所ではなく、2枚が異なるのはその場所の見え方だけです。面接でお話しいただいたエピソードを思い浮かべ、そのときの周囲の風景の見え方により近いほうの画像を選んでください。
 
-- [ ] **61. instructions.js → `practice.body_b2.ordinary`**  
+- [ ] **79. instructions.js → `practice.body_b2.ordinary`**  
   _LOAD-BEARING. New, before part 2. Must NOT mention an interview._
 
   English:
@@ -1000,7 +1219,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 前のパートと同様に、画像に写っているのはあなたのエピソードが起きた場所ではなく、2枚が異なるのはその場所の見え方だけです。あなたが書いた、いつもどおりだったエピソードを思い浮かべ、そのときの周囲の風景の見え方により近いほうの画像を選んでください。
 
-- [ ] **62. instructions.js → `practice.body_b2.expectation`**  
+- [ ] **80. instructions.js → `practice.body_b2.expectation`**  
   _LOAD-BEARING. New, before part 2. Must NOT mention an interview._
 
   English:
@@ -1011,7 +1230,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 前のパートと同様に、2枚の画像が異なるのはその場所の見え方だけです。現実感喪失を体験している人の周囲の風景を想像し、その人にとっての見え方により近いと思うほうの画像を選んでください。
 
-- [ ] **63. instructions.js → `practice.continue_hint`**  
+- [ ] **81. instructions.js → `practice.continue_hint`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -1022,7 +1241,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > **スペースキー**を押すと練習が始まります。
 
-- [ ] **64. instructions.js → `practice.first_feedback.derealization`**  
+- [ ] **82. instructions.js → `practice.first_feedback.derealization`**  
   _LOAD-BEARING. New. Replaces the question for 3 s after the first practice trial, with only the chosen picture. Must confirm the participant’s own choice and never read as a correct answer._
 
   English:
@@ -1033,7 +1252,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > これが、そのエピソード中の周囲の風景の見え方により近いとして、あなたが選んだ画像です。
 
-- [ ] **65. instructions.js → `practice.first_feedback.ordinary`**  
+- [ ] **83. instructions.js → `practice.first_feedback.ordinary`**  
   _LOAD-BEARING. New; as above._
 
   English:
@@ -1044,7 +1263,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > これが、いつもどおりだったエピソード中の周囲の風景の見え方により近いとして、あなたが選んだ画像です。
 
-- [ ] **66. instructions.js → `practice.first_feedback.expectation`**  
+- [ ] **84. instructions.js → `practice.first_feedback.expectation`**  
   _LOAD-BEARING. New; as above._
 
   English:
@@ -1055,7 +1274,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > これが、現実感喪失を体験している人にとっての周囲の風景の見え方により近いと思うとして、あなたが選んだ画像です。
 
-- [ ] **67. instructions.js → `practice.end_body`**  
+- [ ] **85. instructions.js → `practice.end_body`**  
   _Changed: no number of trials and no duration._
 
   English:
@@ -1074,7 +1293,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > **ときどき、画像のない画面が表示され**、特定の矢印キーを押すよう指示されます。これは画面を読んでいるかを確認するためのものです。制限時間はありませんので、落ち着いてお読みください。押せるのは一度だけです。
 
-- [ ] **68. instructions.js → `practice.end_body_b2`**  
+- [ ] **86. instructions.js → `practice.end_body_b2`**  
   _Changed: no number of trials._
 
   English:
@@ -1089,7 +1308,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 1つ目のパートと同様に、途中に短い休憩があり、ときどき画像のない画面が表示されて、特定の矢印キーを押すよう指示されます。
 
-- [ ] **69. instructions.js → `practice.end_hint`**  
+- [ ] **87. instructions.js → `practice.end_hint`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -1102,7 +1321,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Attention check
 
-- [ ] **70. instructions.js → `catch.instruction`**  
+- [ ] **88. instructions.js → `catch.instruction`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches. Must stay unmistakable._
 
   English:
@@ -1115,7 +1334,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Breaks and rest
 
-- [ ] **71. instructions.js → `brk.body`**  
+- [ ] **89. instructions.js → `brk.body`**  
   _Changed: rest your eyes, but avoid the phone or other devices. The progress line is unchanged._
 
   English:
@@ -1130,7 +1349,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 少し目を休めていただいて構いませんが、スマートフォンやその他の機器の使用はお控えください。全画面表示のままにしてください。
 
-- [ ] **72. instructions.js → `brk.hint`**  
+- [ ] **90. instructions.js → `brk.hint`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -1141,7 +1360,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 準備ができたら**スペースキー**を押してください。
 
-- [ ] **73. instructions.js → `rest.body`**  
+- [ ] **91. instructions.js → `rest.body`**  
   _Changed: rest your eyes, but avoid the phone or other devices (was: you may look away from the screen)._
 
   English:
@@ -1152,7 +1371,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 次のパートの前に、1分間休憩してください。目を休めていただいて構いませんが、スマートフォンやその他の機器の使用はお控えください。全画面表示のままにしてください。
 
-- [ ] **74. instructions.js → `rest.done`**  
+- [ ] **92. instructions.js → `rest.done`**  
   _Formal register._
 
   English:
@@ -1165,7 +1384,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Word ratings
 
-- [ ] **75. words.js → `instruction.participant`**  
+- [ ] **93. words.js → `instruction.participant`**  
   _Changed: formal register; no dash in the English._
 
   English:
@@ -1188,7 +1407,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > すべての言葉について、0（まったく当てはまらない）から6（非常によく当てはまる）で評価してください。まったく当てはまらない言葉もありますが、その場合も、すべての言葉についてご回答ください。
 
-- [ ] **76. words.js → `instruction.control`**  
+- [ ] **94. words.js → `instruction.control`**  
   _Changed: formal register. Must NOT mention an interview._
 
   English:
@@ -1209,18 +1428,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: End, loading and error screens
 
-- [ ] **77. instructions.js → `end.fail_done`**  
-  _English changed for the formal register only; the Japanese is unchanged. Please check it still matches. (No dash.)_
-
-  English:
-
-  > The file has been downloaded. Thank you. Once you have emailed it, you may close this page.
-
-  日本語（下書き）:
-
-  > ダウンロードが完了しました。メールでお送りいただいた後、このページを閉じていただいて構いません。
-
-- [ ] **78. instructions.js → `preload.message`**  
+- [ ] **95. instructions.js → `preload.message`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -1235,7 +1443,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > このページを閉じないでください。
 
-- [ ] **79. instructions.js → `error.title`**  
+- [ ] **96. instructions.js → `error.title`**  
   _English changed for the formal register only; the Japanese is unchanged. Please check it still matches._
 
   English:
@@ -1248,7 +1456,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## v5b: Episode selection (after calibration, before part 1)
 
-- [ ] **80. instructions.js → `episodes.screens.participant.derealization.title`**  
+- [ ] **97. instructions.js → `episodes.screens.participant.derealization.title`**  
   _Participants only. May mention the interview (面接)._
 
   English:
@@ -1259,7 +1467,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 面接でお話しいただいたエピソード
 
-- [ ] **81. instructions.js → `episodes.screens.participant.ordinary.title`**
+- [ ] **98. instructions.js → `episodes.screens.participant.ordinary.title`**
 
   English:
 
@@ -1269,7 +1477,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > いつもどおりだったエピソード
 
-- [ ] **82. instructions.js → `episodes.screens.control.ordinary.title`**
+- [ ] **99. instructions.js → `episodes.screens.control.ordinary.title`**
 
   English:
 
@@ -1279,7 +1487,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > いつもどおりだったエピソード
 
-- [ ] **83. instructions.js → `episodes.screens.control.expectation.title`**
+- [ ] **100. instructions.js → `episodes.screens.control.expectation.title`**
 
   English:
 
@@ -1289,7 +1497,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 現実感喪失
 
-- [ ] **84. instructions.js → `episodes.screens.control.expectation.body`**  
+- [ ] **101. instructions.js → `episodes.screens.control.expectation.body`**  
   _LOAD-BEARING. The v4 control anchoring text, last sentence reworded to match the new expectation question. 現実感喪失 should match the Japanese CDS-29. Must not mention an interview._
 
   English:
@@ -1304,7 +1512,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > この研究の一部では、現実感喪失を体験している人には周囲の風景がどのように見えていると思うかを想像してお答えください。
 
-- [ ] **85. instructions.js → `episodes.words.label`**  
+- [ ] **102. instructions.js → `episodes.words.label`**  
   _Required free-text field._
 
   English:
@@ -1315,7 +1523,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > このエピソードを表すいくつかの言葉
 
-- [ ] **86. instructions.js → `episodes.words.hint`**  
+- [ ] **103. instructions.js → `episodes.words.hint`**  
   _Example beside the field. Keep it free of visual words and of anything identifying._
 
   English:
@@ -1326,7 +1534,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 例：仕事帰りに歩いていたとき
 
-- [ ] **87. instructions.js → `episodes.questions.when.label`**  
+- [ ] **104. instructions.js → `episodes.questions.when.label`**  
   _Unchanged from v4 (was anchoring.questions.when)._
 
   English:
@@ -1337,7 +1545,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > それはいつでしたか？
 
-- [ ] **88. instructions.js → `episodes.questions.when.hint`**  
+- [ ] **105. instructions.js → `episodes.questions.when.hint`**  
   _Unchanged from v4._
 
   English:
@@ -1348,7 +1556,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 例：先週、2か月ほど前
 
-- [ ] **89. instructions.js → `episodes.questions.duration.label`**  
+- [ ] **106. instructions.js → `episodes.questions.duration.label`**  
   _Unchanged from v4._
 
   English:
@@ -1359,7 +1567,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > どのくらい続きましたか？
 
-- [ ] **90. instructions.js → `episodes.questions.duration.hint`**  
+- [ ] **107. instructions.js → `episodes.questions.duration.hint`**  
   _Unchanged from v4._
 
   English:
@@ -1370,7 +1578,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 例：数秒、1時間ほど
 
-- [ ] **91. instructions.js → `episodes.questions.where.label`**  
+- [ ] **108. instructions.js → `episodes.questions.where.label`**  
   _Unchanged from v4._
 
   English:
@@ -1381,7 +1589,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > どこにいましたか？
 
-- [ ] **92. instructions.js → `episodes.questions.where.hint`**  
+- [ ] **109. instructions.js → `episodes.questions.where.hint`**  
   _Unchanged from v4._
 
   English:
@@ -1392,7 +1600,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 例：自宅、電車の中、お店
 
-- [ ] **93. instructions.js → `episodes.questions.tone.label`**  
+- [ ] **110. instructions.js → `episodes.questions.tone.label`**  
   _New. Scale −3 … +3._
 
   English:
@@ -1403,7 +1611,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > そのときの気分は、どのようなものでしたか？
 
-- [ ] **94. instructions.js → `episodes.questions.tone.anchor_low`**
+- [ ] **111. instructions.js → `episodes.questions.tone.anchor_low`**
 
   English:
 
@@ -1413,7 +1621,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > とても不快
 
-- [ ] **95. instructions.js → `episodes.questions.tone.anchor_high`**
+- [ ] **112. instructions.js → `episodes.questions.tone.anchor_high`**
 
   English:
 
@@ -1423,7 +1631,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > とても心地よい
 
-- [ ] **96. instructions.js → `episodes.questions.intensity.label`**  
+- [ ] **113. instructions.js → `episodes.questions.intensity.label`**  
   _New. Scale 0 … 6._
 
   English:
@@ -1434,7 +1642,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > そのときの感情は、どのくらい強いものでしたか？
 
-- [ ] **97. instructions.js → `episodes.questions.intensity.anchor_low`**
+- [ ] **114. instructions.js → `episodes.questions.intensity.anchor_low`**
 
   English:
 
@@ -1444,7 +1652,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > まったく強くない
 
-- [ ] **98. instructions.js → `episodes.questions.intensity.anchor_high`**
+- [ ] **115. instructions.js → `episodes.questions.intensity.anchor_high`**
 
   English:
 
@@ -1454,7 +1662,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 非常に強い
 
-- [ ] **99. instructions.js → `episodes.button`**  
+- [ ] **116. instructions.js → `episodes.button`**  
   _Unchanged from v4._
 
   English:
@@ -1467,7 +1675,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## v5b: Reinstatement, the first screen of each part
 
-- [ ] **100. instructions.js → `reinstate.title`**  
+- [ ] **117. instructions.js → `reinstate.title`**  
   _{N} = 1 or 2, {TOTAL} = 2._
 
   English:
@@ -1478,7 +1686,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 第{N}部（全{TOTAL}部）
 
-- [ ] **101. instructions.js → `reinstate.body.expectation`**  
+- [ ] **118. instructions.js → `reinstate.body.expectation`**  
   _LOAD-BEARING. Controls only: must NOT mention an interview._
 
   English:
@@ -1493,7 +1701,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
   > 
   > 現実感喪失とは、周囲が奇妙に、あるいはよそよそしく感じられ、まるで自分が世界から切り離されているかのように感じられる体験です。
 
-- [ ] **102. instructions.js → `reinstate.button`**
+- [ ] **119. instructions.js → `reinstate.button`**
 
   English:
 
@@ -1505,7 +1713,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## v5b: Trial prompt (shown on every image trial, by episode)
 
-- [ ] **103. instructions.js → `prompt.main.derealization`**  
+- [ ] **120. instructions.js → `prompt.main.derealization`**  
   _LOAD-BEARING. Unchanged wording (was prompt.main.participant)._
 
   English:
@@ -1516,7 +1724,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > そのエピソード中の周囲の風景の見え方に、より近いのはどちらですか？
 
-- [ ] **104. instructions.js → `prompt.main.ordinary`**  
+- [ ] **121. instructions.js → `prompt.main.ordinary`**  
   _LOAD-BEARING. New. Must fit above the pictures._
 
   English:
@@ -1527,7 +1735,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > あなたが書いた、いつもどおりだったエピソード中の周囲の風景の見え方に、より近いのはどちらですか？
 
-- [ ] **105. instructions.js → `prompt.main.expectation`**  
+- [ ] **122. instructions.js → `prompt.main.expectation`**  
   _LOAD-BEARING. English changed from “might look” to “you think … look”; the Japanese already said 思う and is unchanged, please check it still matches._
 
   English:
@@ -1540,7 +1748,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## v5b: Practice
 
-- [ ] **106. instructions.js → `practice.question_changed`**  
+- [ ] **123. instructions.js → `practice.question_changed`**  
   _New. {QUESTION} = the new question._
 
   English:
@@ -1557,7 +1765,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## v5b: Breaks and rest
 
-- [ ] **107. instructions.js → `rest.title`**  
+- [ ] **124. instructions.js → `rest.title`**  
   _New._
 
   English:
@@ -1568,7 +1776,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 休憩
 
-- [ ] **108. instructions.js → `rest.wait`**
+- [ ] **125. instructions.js → `rest.wait`**
 
   English:
 
@@ -1578,7 +1786,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 1分たつと「次へ」ボタンが表示されます。
 
-- [ ] **109. instructions.js → `rest.button`**
+- [ ] **126. instructions.js → `rest.button`**
 
   English:
 
@@ -1590,7 +1798,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## v5b: Word ratings
 
-- [ ] **110. words.js → `title`**  
+- [ ] **127. words.js → `title`**  
   _Unchanged._
 
   English:
@@ -1601,7 +1809,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 言葉の評価
 
-- [ ] **111. words.js → `question_short.participant`**  
+- [ ] **128. words.js → `question_short.participant`**  
   _Changed: as instruction.participant._
 
   English:
@@ -1612,7 +1820,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 面接でお話しいただいたエピソード（「{WORDS}」）の間、それぞれの言葉は、あなたの周囲の風景の見え方をどの程度よく表していますか。
 
-- [ ] **112. words.js → `question_short.control`**  
+- [ ] **129. words.js → `question_short.control`**  
   _Unchanged._
 
   English:
@@ -1627,7 +1835,7 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 _Unchanged. The consent title, text and checkbox are the approved text, listed at the top._
 
-- [ ] **113. instructions.js → `consent.button_agree`**
+- [ ] **130. instructions.js → `consent.button_agree`**
 
   English:
 
@@ -1637,7 +1845,7 @@ _Unchanged. The consent title, text and checkbox are the approved text, listed a
 
   > 同意して次へ
 
-- [ ] **114. instructions.js → `consent.button_decline`**
+- [ ] **131. instructions.js → `consent.button_decline`**
 
   English:
 
@@ -1647,7 +1855,7 @@ _Unchanged. The consent title, text and checkbox are the approved text, listed a
 
   > 同意しない
 
-- [ ] **115. instructions.js → `consent.declined_title`**
+- [ ] **132. instructions.js → `consent.declined_title`**
 
   English:
 
@@ -1657,7 +1865,7 @@ _Unchanged. The consent title, text and checkbox are the approved text, listed a
 
   > ありがとうございました
 
-- [ ] **116. instructions.js → `consent.declined_body`**
+- [ ] **133. instructions.js → `consent.declined_body`**
 
   English:
 
@@ -1673,7 +1881,7 @@ _Unchanged. The consent title, text and checkbox are the approved text, listed a
 
 ## ID screen: link without a participant ID (ID, or name and email)
 
-- [ ] **117. instructions.js → `id.name_label_plain`**
+- [ ] **134. instructions.js → `id.name_label_plain`**
 
   English:
 
@@ -1683,7 +1891,7 @@ _Unchanged. The consent title, text and checkbox are the approved text, listed a
 
   > お名前
 
-- [ ] **118. instructions.js → `id.email_label_plain`**
+- [ ] **135. instructions.js → `id.email_label_plain`**
 
   English:
 
@@ -1693,7 +1901,7 @@ _Unchanged. The consent title, text and checkbox are the approved text, listed a
 
   > メールアドレス
 
-- [ ] **119. instructions.js → `id.need_id_or_contact`**  
+- [ ] **136. instructions.js → `id.need_id_or_contact`**  
   _Shown by the browser in a small bubble next to the ID field._
 
   English:
@@ -1706,17 +1914,7 @@ _Unchanged. The consent title, text and checkbox are the approved text, listed a
 
 ## Full screen and window check (hard stop)
 
-- [ ] **120. instructions.js → `screen.small_title`**
-
-  English:
-
-  > This window is too small for the study
-
-  日本語（下書き）:
-
-  > このウィンドウはこの実験には小さすぎます
-
-- [ ] **121. instructions.js → `screen.small_size`**  
+- [ ] **137. instructions.js → `screen.small_size`**  
   _Unchanged; listed for context._
 
   English:
