@@ -164,7 +164,8 @@ var CONFIG = {
   //   url: 'https://script.google.com/macros/s/<deployment id>/exec'
   // -----------------------------------------------------------------------
   notify: {
-    url: 'https://script.google.com/macros/s/AKfycbxTDTOUgHgsbSJxWcCKxHQkuTzhPtRXTqucH4czIRRjCd-CGP0v8S2RFEqdwtlI7G2s4w/exec',
+  //   url: 'https://script.google.com/macros/s/AKfycbxTDTOUgHgsbSJxWcCKxHQkuTzhPtRXTqucH4czIRRjCd-CGP0v8S2RFEqdwtlI7G2s4w/exec',
+     url: 'https://script.google.com/macros/s/AKfycbw-sOksAuvafBcYjZIhbX4xS_paNwQdwAT0Q4j8XsCAG0pIZJ9efsDt6YN9-casHSxxwg/exec',
   },
 
   // -----------------------------------------------------------------------
