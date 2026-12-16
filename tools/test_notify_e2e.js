@@ -127,7 +127,8 @@ function configText(opts) {
   sub(/retry_for_ms:    60000/, 'retry_for_ms:    2000');
   // The notification address (intercepted), or (notify: false) empty,
   // whatever config.js holds.
-  sub(/^  notify: \{\n    url: '[^']*',\n/m, `  notify: {\n    url: '${opts.notify !== false ? NOTIFY_URL : ''}',\n`);
+  // (The block may hold commented-out lines before the live url.)
+  sub(/^  notify: \{\n(?:\s*\/\/[^\n]*\n)*\s*url: '[^']*',\n/m, `  notify: {\n    url: '${opts.notify !== false ? NOTIFY_URL : ''}',\n`);
   return c;
 }
 
