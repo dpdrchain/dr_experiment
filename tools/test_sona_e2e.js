@@ -145,6 +145,8 @@ function configText(opts) {
   let c = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
   const sub = (re, v) => { if (!re.test(c)) throw new Error('config.js: ' + re); c = c.replace(re, v); };
   sub(/platform: 'auto'/, `platform: '${opts.platform || 'github'}'`);
+  // Both real phases filled in below, so both in use (main codes run).
+  sub(/active_phases: \['test', 'pilot'\],/, "active_phases: ['test', 'pilot', 'main'],");
   for (const ph of ['pilot', 'main']) {
     for (const k of ['participant', 'control', 'contact']) {
       sub(new RegExp(`'\\[${ph.toUpperCase()} ${k.toUpperCase()}( RESPONSES)? ID\\]'`), `'${IDS[ph][k]}'`);

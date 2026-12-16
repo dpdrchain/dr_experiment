@@ -110,9 +110,56 @@ also go by group:
 A test session can therefore never reach a real experiment, nor use up a
 real slot.
 
-**`validate.js`** refuses to start `index.html` with debug off while any
-real ID is still a placeholder (in debug mode it warns), and always when a
-real ID equals a test ID or two real IDs are equal.
+**`validate.js`** refuses to start `index.html` with debug off while a
+real ID of a phase **in use** (`active_phases`, below) is still a
+placeholder (in debug mode it warns), and always when a real ID equals a
+test ID or two real IDs are equal.
+
+### The phases in use (`active_phases`)
+
+```js
+active_phases: ['test', 'pilot'],
+```
+
+**`CONFIG.active_phases`** lists the phases that are running: `'test'`,
+`'pilot'`, `'main'`. It does two things.
+
+1. **`index.html` refuses the link codes of a phase not listed**, study
+   codes and individual codes alike: the participant sees the usual
+   "Invalid link" screen (with the contact address); with debug on, the
+   debug box gives the reason (*"the phase of this code … is not in
+   CONFIG.active_phases"*). So during the pilot, a main link cannot start
+   a session, even by mistake. **`dev.html` is not affected** (the short
+   test links, the short SONA test and the developer menu work whatever the
+   list says).
+2. **`validate.js` checks the settings of the listed phases only:** the
+   real DataPipe IDs (each group's responses experiment and the contact
+   experiment), the SONA completion URLs and the counter offsets. A
+   placeholder of a listed phase is an **error** with debug off (a warning
+   with debug on); a placeholder of a phase not listed is only a
+   **warning**. A value that **is** filled in is always checked, listed or
+   not (12 letters or digits, not a test ID, not the same as another real
+   ID; a completion URL ending in `survey_code=`). The test experiments are
+   always checked, since `dev.html` uses them.
+
+`validate.js` also refuses an empty list or a name that is not a phase,
+and warns when `'test'` is missing (test codes then stop working on
+`index.html`; the short test links on `dev.html` still work).
+
+**Two rules:**
+
+- **Add a phase before recruiting it.** When the main study starts: fill
+  in `datapipe.main` and `sona.completion_urls.main`, set
+  `active_phases: ['test', 'pilot', 'main']`, run
+  `node tools/check_package.js`, commit and push, wait for GitHub Pages to
+  publish it, and open one main link yourself (it must not say "Invalid
+  link") **before** the SONA studies go live.
+- **Remove a phase only after its last session has finished.** Removing it
+  takes effect at once for every link of that phase: a participant still
+  in a session could not resume it after a reload, and a participant who
+  reopens a finished link sees "Invalid link" instead of "already
+  completed". Keeping `'pilot'` listed during the main study is fine
+  (its settings are real, so they pass the checks).
 
 ### The counter offset (`slot_offsets`)
 
@@ -646,6 +693,13 @@ address as `--base-url` (§7).
   contact address on every listed screen and the Wi-Fi sentence.
   Nothing is sent (DataPipe, SONA and the Apps Script intercepted); needs
   `gpg`. About twenty minutes.
+- `node tools/test_pilot_ready_e2e.js`: §3, "The phases in use": main
+  codes refused on `index.html` while `'main'` is not in `active_phases`
+  and accepted once it is, `dev.html` unaffected, a test code refused
+  without `'test'`; the contact file's `group`, `link_phase` and `link_id`
+  (two SONA sessions, an individual code, `dev.html` without a code, and
+  the encrypted backup, decrypted with a temporary test key); and
+  `validate.js` with debug off. About five minutes.
 
 #### Editing the table in Excel or Numbers
 
@@ -1057,8 +1111,9 @@ test: 'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=42
 
 ### Setting it up
 
-1. **DataPipe** (§3): the six real experiments made and their IDs in
-   `config.js` (`datapipe.pilot`, `datapipe.main`); condition assignment
+1. **DataPipe** (§3): the real experiments of the phase made and their
+   IDs in `config.js` (`datapipe.pilot`, later `datapipe.main`), and the
+   phase in `active_phases` (§3, "The phases in use"); condition assignment
    **ON with 128 conditions** on the four real responses experiments, set
    **before any real link is opened**; OFF on the two contact experiments;
    the Zenodo records restricted; data collection OFF on the real

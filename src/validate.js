@@ -1061,15 +1061,19 @@ var Validate = (function () {
   //   - the two test experiments (test.responses, test.contact) must be
   //     set: every dev.html session and test code uses
   //     them (an error);
+  //   - CONFIG.active_phases: a non-empty list of 'test', 'pilot',
+  //     'main', each once (an error otherwise); without 'test' a warning
+  //     (test codes then stop working on index.html);
   //   - the six real ones (pilot and main: participant, control, contact):
-  //     a placeholder ("[...]" or empty) is an ERROR on index.html when
-  //     debug is off, else a warning (dev.html never uses them); a set ID
-  //     must be 12 letters or digits;
+  //     a placeholder ("[...]" or empty) of a phase in active_phases is an
+  //     ERROR on index.html when debug is off, else a warning (dev.html
+  //     never uses them); of a phase not listed, always a warning. A set
+  //     ID (listed or not) must be 12 letters or digits;
   //   - any real ID equal to a test ID, or two real IDs equal: an error;
   //   - conditions: a whole number of 1 or more;
-  //   - the four SONA completion URLs: a placeholder as for the IDs; a set
-  //     URL (the test one may be empty) must start with https:// and end
-  //     in "survey_code=";
+  //   - the four SONA completion URLs: a placeholder as for the IDs
+  //     (listed phases only); a set URL (the test one may be empty) must
+  //     start with https:// and end in "survey_code=";
   //   - sona.progress_url: an https:// address (an error otherwise);
   //   - sona.short_test_link_id: '' or a test study code's link_id
   //     ('test_participant_study' or 'test_control_study'); else an error.
@@ -1100,6 +1104,9 @@ var Validate = (function () {
   // with debug off, a warning with debug on. A PRIVATE key is always an
   // error. Checked without OpenPGP.js: the armor, its CRC-24 checksum and
   // the packet tags (Node can run it too: tools/check_package.js).
+  // The counter offsets (CONFIG.datapipe.slot_offsets) of the phases in
+  // CONFIG.active_phases only: a whole number from 0 to conditions - 1 (an
+  // error), a warning when not 0.
   // =======================================================================
   var B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   function _b64(text) {
@@ -1204,7 +1211,10 @@ var Validate = (function () {
 
     var n = cfg.datapipe && cfg.datapipe.conditions;
     var O = (cfg.datapipe && cfg.datapipe.slot_offsets) || {};
-    ['pilot', 'main'].forEach(function (phase) {
+    // Listed phases only (CONFIG.active_phases; checkDataPipe reports the
+    // list itself).
+    var activeOff = activePhases(cfg).active;
+    ['pilot', 'main'].filter(function (p) { return activeOff[p]; }).forEach(function (phase) {
       ['participant', 'control'].forEach(function (g) {
         var v = O[phase] && O[phase][g];
         var max = (typeof n === 'number' && n > 0) ? n - 1 : 127;
@@ -1250,6 +1260,35 @@ var Validate = (function () {
     return typeof v !== 'string' || !v.trim() || /^\[.*\]$/.test(v.trim());
   }
 
+  // CONFIG.active_phases. Returns { active: phase -> true (pilot / main),
+  // errors, warnings }. A list that is not usable counts every real phase
+  // as active, so their settings are checked as strictly as possible.
+  var PHASES = ['test', 'pilot', 'main'];
+  function activePhases(cfg) {
+    var errors = [], warnings = [], a = cfg.active_phases, ok = true;
+    if (!Array.isArray(a) || a.length === 0) {
+      errors.push('CONFIG.active_phases must list the phases in use, e.g. [\'test\', \'pilot\'] ' +
+                  '(it is ' + JSON.stringify(a) + '); index.html refuses every code until it does.');
+      ok = false;
+    } else {
+      a.forEach(function (p, i) {
+        if (PHASES.indexOf(p) === -1) {
+          errors.push('CONFIG.active_phases: "' + p + '" is not a phase (test, pilot or main).');
+          ok = false;
+        } else if (a.indexOf(p) !== i) {
+          errors.push('CONFIG.active_phases lists "' + p + '" twice.');
+        }
+      });
+      if (a.indexOf('test') === -1) {
+        warnings.push('CONFIG.active_phases has no \'test\': test codes are refused on index.html ' +
+                      '(dev.html and the short test links still work).');
+      }
+    }
+    var active = {};
+    ['pilot', 'main'].forEach(function (p) { active[p] = !ok || a.indexOf(p) !== -1; });
+    return { active: active, errors: errors, warnings: warnings };
+  }
+
   function checkDataPipe(cfg, opts) {
     var errors = [], warnings = [];
     var strict = !cfg.debug && !(opts && opts.devMode);
@@ -1264,12 +1303,21 @@ var Validate = (function () {
                     'experiment ID (12 letters or digits).');
       }
     });
+    var AP = activePhases(cfg);
+    errors = errors.concat(AP.errors);
+    warnings = warnings.concat(AP.warnings);
+    function inactiveNote(name, v, phase) {
+      warnings.push(name + ' is still a placeholder (' + v + '): fine while \'' + phase + '\' is ' +
+                    'not in CONFIG.active_phases (its codes are refused on index.html). Fill it ' +
+                    'in before adding \'' + phase + '\'.');
+    }
     var real = [];
     ['pilot', 'main'].forEach(function (phase) {
       var P = D[phase] || {};
       ['participant', 'control', 'contact'].forEach(function (k) {
         var name = 'CONFIG.datapipe.' + phase + '.' + k, v = P[k];
         if (_placeholder(v)) {
+          if (!AP.active[phase]) { inactiveNote(name, v, phase); return; }
           (strict ? errors : warnings).push(name + ' is still a placeholder (' + v + '). Put ' +
             'the real DataPipe experiment ID there before recruiting' +
             (strict ? ' (debug is off).' : '; on index.html with debug off this is an error.'));
@@ -1296,8 +1344,9 @@ var Validate = (function () {
     }
 
     var U = (cfg.sona && cfg.sona.completion_urls) || {};
-    function url(name, v, mayBeEmpty) {
+    function url(name, v, mayBeEmpty, phase) {
       if (mayBeEmpty && (v === '' || v === null || v === undefined)) return;
+      if (_placeholder(v) && phase && !AP.active[phase]) { inactiveNote(name, v, phase); return; }
       if (_placeholder(v)) {
         (strict ? errors : warnings).push(name + ' is still a placeholder (' + v + '). Put ' +
           "the SONA study's client-side completion URL there, ending in survey_code=" +
@@ -1317,7 +1366,7 @@ var Validate = (function () {
     }
     ['pilot', 'main'].forEach(function (phase) {
       ['participant', 'control'].forEach(function (g) {
-        url('CONFIG.sona.completion_urls.' + phase + '.' + g, (U[phase] || {})[g], false);
+        url('CONFIG.sona.completion_urls.' + phase + '.' + g, (U[phase] || {})[g], false, phase);
       });
     });
     url('CONFIG.sona.completion_urls.test', U.test, true);
@@ -1548,6 +1597,7 @@ var Validate = (function () {
     checkConfig:  checkConfig,
     checkLinkCodes: checkLinkCodes,
     checkDataPipe: checkDataPipe,
+    activePhases:  activePhases,
     checkNotify:   checkNotify,
     checkBackup:   checkBackup,
     publicKeyProblem: publicKeyProblem,

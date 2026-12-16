@@ -330,10 +330,14 @@ function labelInData(rows, labels) {
   const BASE = 'http://127.0.0.1:' + server.address().port + '/';
   const browser = await chromium.launch({ args: ['--disable-background-timer-throttling',
                                                  '--disable-renderer-backgrounding'] });
-  const config = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
+  // As shipped, but with 'main' in active_phases: this test opens main codes
+  // on index.html (tools/test_pilot_ready_e2e.js tests the list itself).
+  const config = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8')
+    .replace("active_phases: ['test', 'pilot'],", "active_phases: ['test', 'pilot', 'main'],");
   const CODES = makeCodes(assignment.slots_per_group);
 
   async function open(url, configBody) {
+    configBody = configBody || config;
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 950 },
                                            acceptDownloads: true });
     const page = await ctx.newPage();

@@ -328,6 +328,7 @@ tools/test_sona_e2e.js          browser test of SONA: study codes, the slot from
 tools/test_notify_e2e.js        browser test of the save notifications (src/notify.js)
 tools/test_image_reveal_e2e.js  browser test of how a trial's two images are prepared and shown together
 tools/test_robust_saving_e2e.js browser test of the counter offset, image time limit, technical stop and three-step saving
+tools/test_pilot_ready_e2e.js   browser test of active_phases (codes of a phase not in use refused) and the contact file's group, link_phase, link_id
 tools/notify/apps_script.gs     the Google Apps Script: save notifications, and the encrypted backup files (Drive + email)
 tools/notify/appsscript.json    its manifest (time zone, the narrow permissions, the web app)
 tools/notify/README.md          how to set it up (step by step), and how to test it
@@ -443,6 +444,7 @@ In `config.js`:
 |---|---|
 | `platform` | `'auto'` (default: GitHub Pages → `github`, Pavlovia → `pavlovia`, your computer → `local`), or one of those set explicitly |
 | `libraries` | `'bundled'` (our `vendor/` copy, default) or `'pavlovia'` (Pavlovia's own `lib/vendors/`, only on Pavlovia) |
+| `active_phases` | the phases in use (`['test', 'pilot']` now; add `'main'` before the main study). `index.html` refuses link codes of a phase not listed (the "Invalid link" screen); `validate.js` checks the real DataPipe IDs, SONA completion URLs and counter offsets of the listed phases only. Remove a phase only after its last session has finished. `SETUP.md` §3, "The phases in use" |
 | `datapipe.pilot`, `datapipe.main` | the six real DataPipe experiments: responses per group (`participant`, `control`) and one `contact` per phase. **Placeholders for now**: put the real IDs in before recruiting (`SETUP.md` §3). Each session uploads to the experiments of its phase; a SONA session also takes its slot from its responses experiment's condition counter (`conditions: 128`) |
 | `datapipe.test` | the two test experiments (`responses` `VoYGtg5yKGr2`, `contact` `T8mzFmXrMcjw`): every dev.html session and test codes. Never the real experiments |
 | `sona.completion_urls` | SONA's client-side completion URL of each of the four SONA studies, ending in `survey_code=` (placeholders for now), and `test`: the SONA test study's (set: `experiment_id` 427), used **only** by the short SONA test link; no other code returns to it. Each study has its own URL (its `experiment_id` and `credit_token`), public by design. `SETUP.md` §6a |
@@ -575,12 +577,15 @@ single invitation while any item fails**.
       tested; for one that was, the last test's `datapipe_condition` + 1
       (`SETUP.md` §3), pushed before anyone else opens the link.
 - [ ] `experiment.version` is the version you record for the study.
-- [ ] `datapipe.pilot` and `datapipe.main` hold the six **real**
-      experiments, `datapipe.test` the two test ones, and
-      `sona.completion_urls` the four SONA completion URLs: with
-      `debug: false`, `node tools/check_package.js` passes (a placeholder,
-      a real ID equal to a test ID or to another real ID, or a completion
-      URL not ending in `survey_code=` is an error).
+- [ ] `active_phases` lists the phases being recruited (`['test', 'pilot']`
+      for the pilot; add `'main'` before the main study, `SETUP.md` §3).
+- [ ] The phases in `active_phases` have their **real** experiments in
+      `datapipe.<phase>` and their SONA completion URLs in
+      `sona.completion_urls.<phase>`, and `datapipe.test` the two test
+      ones: with `debug: false`, `node tools/check_package.js` passes (a
+      placeholder of a listed phase, a real ID equal to a test ID or to
+      another real ID, or a completion URL not ending in `survey_code=` is
+      an error; a placeholder of a phase not listed is a warning).
 - [ ] `participant.collect_id`, `allow_manual_id`, `collect_name` and
       `collect_email` all true: links carry only a code, so the ID is typed
       (or a name and email given instead). `index.html` refuses otherwise.
