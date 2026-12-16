@@ -143,9 +143,9 @@ var CONFIG = {
       contact:   'T8mzFmXrMcjw',   // TEST experiment
     },
     pilot: {
-      participant: '[PILOT PARTICIPANT RESPONSES ID]',
-      control:     '[PILOT CONTROL RESPONSES ID]',
-      contact:     '[PILOT CONTACT ID]',
+      participant: 'EWdALGOHsCI4',
+      control:     'G3DQ7nw1OXcn',
+      contact:     'xuAyROtn4Gyn',
     },
     main: {
       participant: '[MAIN PARTICIPANT RESPONSES ID]',
@@ -221,8 +221,8 @@ var CONFIG = {
   sona: {
     completion_urls: {
       pilot: {
-        participant: '[PILOT PARTICIPANT COMPLETION URL]',
-        control:     '[PILOT CONTROL COMPLETION URL]',
+        participant: 'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=427&credit_token=4a8b455400954c56a9afad808234ab24&survey_code=',
+        control:     'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=427&credit_token=4a8b455400954c56a9afad808234ab24&survey_code=',
       },
       main: {
         participant: '[MAIN PARTICIPANT COMPLETION URL]',
@@ -255,7 +255,7 @@ var CONFIG = {
     // return to SONA), but every row says is_test = true, and its
     // notification subject starts with [TEST]. Its files sit in the real
     // deposit: leave them out of the analysis by is_test (and by these IDs).
-    test_ids: ['24722', '17411'],
+    test_ids: ['24722', '17411', '24805'],
   },
 
   // -----------------------------------------------------------------------
@@ -770,5 +770,5 @@ var CONFIG = {
   // Debug. When true, the console prints a validation report and the
   // completion screen shows the raw upload response.
   // -----------------------------------------------------------------------
-  debug: true,
+  debug: false,
 };
