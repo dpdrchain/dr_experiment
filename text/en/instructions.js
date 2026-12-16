@@ -179,10 +179,10 @@ var CONSENT_BODY_EN =
   'CHAIN, Hokkaido University</p>' +
   '<p class="consent-line">Daisuke Sakamoto, Professor, Faculty of ' +
   'Information Science and Technology and CHAIN, Hokkaido University</p>' +
-  '<p class="consent-line">[GIVEN NAME] Imai, Academic Researcher, ' +
+  '<p class="consent-line">Imai-San, Academic Researcher, ' +
   'Department of Psychology, Faculty of Humanities and Human Sciences, ' +
   'Hokkaido University</p>' +
-  '<p class="consent-line">[GIVEN NAME] Sawada, Research Assistant, ' +
+  '<p class="consent-line">Sawada-San, Research Assistant, ' +
   'Psychology Laboratory, Division of Human Sciences, Graduate School of ' +
   'Humanities and Human Sciences, and CHAIN, Hokkaido University</p>' +
   '<p>If you have any questions or concerns about this study, please ' +
