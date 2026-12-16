@@ -86,6 +86,26 @@ var CONFIG = {
   libraries: 'bundled',
 
   // -----------------------------------------------------------------------
+  // The phases in use: 'test', 'pilot', 'main' (SETUP.md, "The phases in
+  // use").
+  //   - index.html refuses a link code (study or individual) of a phase
+  //     not listed here, with the "invalid link" screen (the reason in the
+  //     debug box). dev.html is not affected.
+  //   - validate.js checks the real DataPipe IDs, the SONA completion URLs
+  //     and the slot offsets of the listed phases only: a placeholder in a
+  //     listed phase is an error with debug off; in a phase not listed, a
+  //     warning. A filled-in value is always checked.
+  //   - Add a phase BEFORE recruiting it ('main' when the main study
+  //     starts). Remove a phase only AFTER its last session has finished:
+  //     its links (also a reload, or "already completed") stop working at
+  //     once. Keeping 'pilot' listed during the main study is fine.
+  //   - Without 'test', test codes no longer work on index.html (a
+  //     warning). The test DataPipe experiments are always checked: dev.html
+  //     uses them.
+  // -----------------------------------------------------------------------
+  active_phases: ['test', 'pilot'],
+
+  // -----------------------------------------------------------------------
   // DataPipe experiments. DataPipe stores each uploaded file on Zenodo.
   // SETUP.md, "Recruiting through SONA", says how to set each one up.
   //
@@ -106,9 +126,10 @@ var CONFIG = {
   // phase and group, test sessions from the test responses experiment.
   // Never from a contact experiment.
   //
-  // >>> The six real IDs are placeholders: put the real DataPipe IDs in
-  // before recruiting. validate.js refuses a placeholder when debug is off,
-  // and any real ID that equals a test ID or another real ID. <<<
+  // >>> The six real IDs are placeholders: put the real DataPipe IDs of a
+  // phase in before recruiting it. validate.js refuses a placeholder of a
+  // phase in active_phases when debug is off (a phase not listed: a
+  // warning), and any real ID that equals a test ID or another real ID. <<<
   //
   // On the DataPipe dashboard, "Enable data collection?" must be ON for an
   // experiment to accept uploads (the experiment reports a rejection on
@@ -190,8 +211,9 @@ var CONFIG = {
   // Never put SONA's server-side URL (SonaAPI.svc/WebstudyCredit) here.
   //
   // >>> The four real URLs are placeholders: validate.js refuses a
-  // placeholder when debug is off, and any URL that is not https:// or
-  // does not end in "survey_code=". <<<
+  // placeholder of a phase in active_phases when debug is off (a phase not
+  // listed: a warning), and any URL that is not https:// or does not end
+  // in "survey_code=". <<<
   //
   // redirect_delay_ms: after a confirmed save, the end screen sends the
   // participant back to SONA after this long (a button does it at once).

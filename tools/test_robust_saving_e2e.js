@@ -154,6 +154,8 @@ function configText(opts = {}) {
   let c = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
   const sub = (re, v) => { if (!re.test(c)) throw new Error('config.js: ' + re); c = c.replace(re, v); };
   sub(/platform: 'auto'/, `platform: '${opts.platform || 'github'}'`);
+  // Both real phases filled in below, so both in use (main codes run).
+  sub(/active_phases: \['test', 'pilot'\],/, "active_phases: ['test', 'pilot', 'main'],");
   for (const ph of ['pilot', 'main']) {
     for (const k of ['participant', 'control', 'contact']) {
       sub(new RegExp(`'\\[${ph.toUpperCase()} ${k.toUpperCase()}( RESPONSES)? ID\\]'`), `'${IDS[ph][k]}'`);
@@ -962,8 +964,11 @@ const contactLink = (page, sel) => page.evaluate((s) => {
             base.errors.length === 0, JSON.stringify(base.errors));
       check('E: offsets -1, 128 and 2.5 are errors; 5 is a warning (slot 1 = condition 5)',
             run((x) => { x.datapipe.slot_offsets.pilot.participant = -1; }).errors.length === 1 &&
-            run((x) => { x.datapipe.slot_offsets.main.control = 128; }).errors.length === 1 &&
-            run((x) => { x.datapipe.slot_offsets.main.participant = 2.5; }).errors.length === 1 &&
+            // (main's offsets are checked only while 'main' is in active_phases)
+            run((x) => { x.active_phases = ['test', 'pilot', 'main']; x.datapipe.slot_offsets.main.control = 128; })
+              .errors.filter((e) => /slot_offsets/.test(e)).length === 1 &&
+            run((x) => { x.active_phases = ['test', 'pilot', 'main']; x.datapipe.slot_offsets.main.participant = 2.5; })
+              .errors.filter((e) => /slot_offsets/.test(e)).length === 1 &&
             run((x) => { x.datapipe.slot_offsets.pilot.control = 5; }).warnings.some((w) => /condition 5 gives slot 1/.test(w)));
       check('E: test_ids must be strings of 1 to 12 letters or digits',
             run((x) => { x.sona.test_ids = [24722]; }).errors.length === 1 && run((x) => { x.sona.test_ids = ['ab-1']; }).errors.length === 1);

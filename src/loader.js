@@ -36,7 +36,8 @@
  *                         and, for an individual code, the slot. Missing,
  *                         unknown, malformed or tampered -> linkStatus()
  *                         'invalid', main.js shows the "invalid link"
- *                         screen. The file not loaded, or no crypto.subtle
+ *                         screen. So does a valid code of a phase not
+ *                         in CONFIG.active_phases (phaseActive). The file not loaded, or no crypto.subtle
  *                         -> 'unchecked', the "link could not be checked"
  *                         screen.
  *   ?sona_id=<code>       with a STUDY code only (SONA): the participant's
@@ -170,6 +171,18 @@ var Loader = (function () {
   function linkId()    { return _link.status === 'ok' ? _link.link.link_id : null; }
   function linkPhase() { return _link.status === 'ok' ? _link.link.phase : null; }
   function linkStatus() { return { status: _link.status, reason: _link.reason }; }
+
+  // CONFIG.active_phases: is this phase in use? A missing or malformed
+  // list counts as empty (every code refused on index.html; validate.js
+  // reports it as an error).
+  function phaseActive(phase) {
+    var a = CONFIG.active_phases;
+    return Array.isArray(a) && a.indexOf(phase) !== -1;
+  }
+  function _activeList() {
+    var a = CONFIG.active_phases;
+    return Array.isArray(a) ? (a.length ? a.join(', ') : 'empty') : 'not set';
+  }
 
   // A study code (one per SONA study): phase and group, no slot.
   function isStudy() { return _link.status === 'ok' && _link.link.kind === 'study'; }
@@ -451,6 +464,14 @@ var Loader = (function () {
       }
       return LinkCode.open(_param('code'), pub).then(function (r) {
         _link = { status: r.status, reason: r.reason || '', link: r.link || null };
+        // index.html: a code of a phase not in CONFIG.active_phases is
+        // refused like an invalid one (dev.html is not affected).
+        if (r.status === 'ok' && !window.DEV_MODE && !phaseActive(r.link.phase)) {
+          _link = { status: 'invalid', link: null,
+                    reason: 'the phase of this code (' + r.link.link_id + ': ' + r.link.phase +
+                            ') is not in CONFIG.active_phases (' + _activeList() + '); ' +
+                            'add it to config.js before recruiting this phase' };
+        }
         if (r.status !== 'ok') {
           console.warn('[Loader] link code ' + r.status + ': ' + r.reason +
                        (pub ? '' : ' (' + path + ': ' + _codesFile.error + ')'));
@@ -655,6 +676,7 @@ var Loader = (function () {
     interviewDate:       interviewDate,
     linkId:              linkId,
     linkPhase:           linkPhase,
+    phaseActive:         phaseActive,
     linkStatus:          linkStatus,
     isStudy:             isStudy,
     sonaId:              sonaId,

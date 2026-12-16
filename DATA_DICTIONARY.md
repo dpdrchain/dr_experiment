@@ -868,6 +868,16 @@ although the contact file is uploaded earlier.
 | `stimulus_set`, `language` | for convenience |
 | `session_start_time` | UTC — the same value as in the response file, for matching |
 | `saved_at` | UTC time of upload |
+| `group` | `participant` or `control`, as `group` in the response file. Needed because both groups share one contact experiment per phase |
+| `link_phase` | `test`, `pilot` or `main`: the phase of the link code, as `link_phase` in the response file. Empty for a `dev.html` session without a code |
+| `link_id` | the link code's ID (e.g. `pilot_participant_study`, `main_control_017`), as `link_id` in the response file. Empty for a `dev.html` session without a code |
+
+The last three columns (`group`, `link_phase`, `link_id`) were added after
+`saved_at` in December 2026; contact files saved before then end at
+`saved_at`. They are the same in every copy of the contact file: the
+DataPipe upload, the encrypted Apps Script backup and the encrypted
+download (§18). (On Pavlovia there is no contact file; the response file,
+which holds the name and email there, already has these columns.)
 
 No file is written if both fields were left blank, and none for a session
 that was declined at consent or stopped by the window check (both come

@@ -270,11 +270,16 @@ var ParticipantID = (function () {
     // the session start in Japan time — the same stamp as the response
     // file's name — so the two files of one session match.
     var stamp = new Date().toISOString();
+    // group, link_phase and link_id as in the response file (link_phase
+    // and link_id empty on dev.html without a code), at the end so the
+    // earlier columns keep their places.
     var header = ['participant_id', 'sona_id', 'name', 'email', 'is_test', 'is_dev',
-                  'stimulus_set', 'language', 'session_start_time', 'saved_at'];
+                  'stimulus_set', 'language', 'session_start_time', 'saved_at',
+                  'group', 'link_phase', 'link_id'];
     var row = [_id, Loader.sonaId() || '', name, email, isTest(), !!window.DEV_MODE,
                Loader.stimulusSet(), Loader.language(),
-               Record.sessionStartISO(), stamp];
+               Record.sessionStartISO(), stamp,
+               Loader.group() || '', Loader.linkPhase() || '', Loader.linkId() || ''];
     var csv = header.join(',') + '\n' + row.map(_csvField).join(',') + '\n';
     var filename = Record.contactFilename(_id);
     _contactPending = { filename: filename, csv: csv };

@@ -105,6 +105,8 @@ function configText(opts) {
   let c = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
   const sub = (re, v) => { if (!re.test(c)) throw new Error('config.js: ' + re); c = c.replace(re, v); };
   sub(/platform: 'auto'/, `platform: '${opts.platform || 'github'}'`);
+  // Both real phases filled in below, so both in use (main codes run).
+  sub(/active_phases: \['test', 'pilot'\],/, "active_phases: ['test', 'pilot', 'main'],");
   for (const ph of ['pilot', 'main']) {
     for (const k of ['participant', 'control', 'contact']) {
       sub(new RegExp(`'\\[${ph.toUpperCase()} ${k.toUpperCase()}( RESPONSES)? ID\\]'`), `'${IDS[ph][k]}'`);
@@ -125,7 +127,8 @@ function configText(opts) {
   sub(/retry_for_ms:    60000/, 'retry_for_ms:    2000');
   // The notification address (intercepted), or (notify: false) empty,
   // whatever config.js holds.
-  sub(/^  notify: \{\n    url: '[^']*',\n/m, `  notify: {\n    url: '${opts.notify !== false ? NOTIFY_URL : ''}',\n`);
+  // (The block may hold commented-out lines before the live url.)
+  sub(/^  notify: \{\n(?:\s*\/\/[^\n]*\n)*\s*url: '[^']*',\n/m, `  notify: {\n    url: '${opts.notify !== false ? NOTIFY_URL : ''}',\n`);
   return c;
 }
 
