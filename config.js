@@ -247,7 +247,7 @@ var CONFIG = {
     // ONLY there: on index.html, or on dev.html without preset=short, it is
     // refused. Must be a test study code ('test_<group>_study'), or '' for
     // none. tools/make_links.py --sona --dev-short N writes its link.
-    short_test_link_id: 'test_participant_study',
+    short_test_link_id: 'test_control_study',
 
     // SONA IDs of TEST accounts. A session on a real link (pilot or main)
     // whose sona_id is in this list runs exactly like a real one (the real
