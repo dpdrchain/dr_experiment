@@ -305,7 +305,8 @@ dev.html                developer entry: block jumper, group and slot chips (nev
 config.js               ALL settings — the only file you normally edit
 css/experiment.css      layout; mid-grey background (see note below)
 vendor/                 jsPsych 7.1.2 + jQuery 2.2.0, pinned (identical to the
-                        official releases); loaded by src/platform.js
+                        official releases), and OpenPGP.js 6.3.3 (vendor/openpgp-6.3.3/,
+                        encrypts the backup copies); loaded by src/platform.js
 jspsych-7-pavlovia-2021.12.js   the Pavlovia plugin (loaded only on Pavlovia)
 tools/sync_to_pavlovia.sh       copy a commit into the Pavlovia clone (SETUP §7)
 tools/check_package.js          offline check of the package, texts and config (SETUP §5)
@@ -326,7 +327,9 @@ tools/test_fixation_line_e2e.js  browser check of the fixation-cross sentence an
 tools/test_sona_e2e.js          browser test of SONA: study codes, the slot from DataPipe, uploads, the return to SONA
 tools/test_notify_e2e.js        browser test of the save notifications (src/notify.js)
 tools/test_image_reveal_e2e.js  browser test of how a trial's two images are prepared and shown together
-tools/notify/apps_script.gs     the Google Apps Script that logs and emails the save notifications
+tools/test_robust_saving_e2e.js browser test of the counter offset, image time limit, technical stop and three-step saving
+tools/notify/apps_script.gs     the Google Apps Script: save notifications, and the encrypted backup files (Drive + email)
+tools/notify/appsscript.json    its manifest (time zone, the narrow permissions, the web app)
 tools/notify/README.md          how to set it up (step by step), and how to test it
 tools/notify/test_apps_script.js  the Apps Script's checks, run in Node
 data/links/codes.json   the PUBLIC link-code file (one encrypted entry per code; no
@@ -345,6 +348,8 @@ src/
   link-code.js          opens a link code against data/links/codes.json (Web Crypto)
   fullscreen-guard.js   the "Please return to full screen" overlay, and the exit records
   notify.js             the save notifications (CONFIG.notify.url): one beacon per event
+  save.js               saving in three steps (DataPipe retried, encrypted copy to the Apps
+                        Script, encrypted download); OpenPGP encryption (SETUP §6d)
   loader.js             the package and the link: ?code= and ?lang= (dev.html: also
                         group, slot, idate, set)
   validate.js           preflight checks against design.json (also run by tools/check_package.js)
@@ -442,7 +447,7 @@ In `config.js`:
 | `datapipe.test` | the two test experiments (`responses` `VoYGtg5yKGr2`, `contact` `T8mzFmXrMcjw`): every dev.html session and test codes. Never the real experiments |
 | `sona.completion_urls` | SONA's client-side completion URL of each of the four SONA studies, ending in `survey_code=` (placeholders for now), and `test`: the SONA test study's (set: `experiment_id` 427), used **only** by the short SONA test link; no other code returns to it. Each study has its own URL (its `experiment_id` and `credit_token`), public by design. `SETUP.md` §6a |
 | `sona.redirect_delay_ms` | how long the final screen waits before returning to SONA after a confirmed save (5 000) |
-| `notify.url` | the save notifications' Apps Script web app (`https://script.google.com/macros/s/<id>/exec`); empty = off. One short message per session when it is saved, received for a later Zenodo upload, or not saved: a row in a log sheet and an email, no personal data. `SETUP.md` §6b, `tools/notify/README.md` |
+| `notify.url` | the save notifications' Apps Script web app (`https://script.google.com/macros/s/<id>/exec`); empty = off. One short message per session when it is saved, received for a later Zenodo upload, not saved, or stopped (technical stop): a row in a log sheet and an email, no personal data. Also step 2 of the saving: the encrypted backup copy. `SETUP.md` §6b, `tools/notify/README.md` |
 | `sona.progress_url` | SONA's progress page, linked (new tab) below the "Return to SONA" button for checking the record afterwards; never used for the return itself |
 | `sona.short_test_link_id` | the ONE study code that runs the short SONA test on dev.html (`test_participant_study`); refused on index.html. `SETUP.md` §6a |
 | `participant.contact_storage` | `'auto'` (default: in the response file on Pavlovia, separate DataPipe file elsewhere), `'datapipe'` or `'results_file'` |
@@ -451,7 +456,13 @@ In `config.js`:
 | `timing.rest_ms` | the rest between the blocks (60 000) |
 | `participant.allow_manual_id` | set false to require the URL parameter |
 | `participant.no_id_prefix` | start of the ID given to sessions without one (`NOID_DRCHAIN26`) |
-| `researcher_contact` | shown on the final and upload-failure screens |
+| `researcher_contact` | the address participants are asked to write to (`dpdr.chain@gmail.com`): invalid link, link not checked, images not loaded, the error screen, the slot request's second failure, the technical stop, the encrypted download screen |
+| `datapipe.slot_offsets` | one offset (0 to 127) per real responses experiment: slot = ((number − offset) mod 128) + 1. 0 unless a real experiment was tested before recruiting; then the last test's `datapipe_condition` + 1. `SETUP.md` §3 |
+| `sona.test_ids` | SONA IDs of the lab's SONA test accounts (`'24722'`, `'17411'`): on a real link they run like a real session but with `is_test = true` and `[TEST]` notifications. `SETUP.md` §6a |
+| `backup.public_key` | the researchers' OpenPGP public key, which encrypts the backup copy (Apps Script) and the download. Empty or invalid: an error with debug off. `SETUP.md` §6d |
+| `backup.retry_every_ms`, `retry_for_ms` | DataPipe tried again every 10 s for 1 minute before the encrypted copy (`SETUP.md` §6d) |
+| `timing.image_fail_ms` | a pair not ready after this long (10 000) is skipped and recorded `images_failed` |
+| `technical_stop` | stop the session after 3 failed main image trials in a row or 5 in a block (`SETUP.md` §6d) |
 
 The breaks, the catch targets and the block size come from design.json, not
 config.js. The wording lives in `text/en/` and `text/ja/`: group-dependent
@@ -554,6 +565,15 @@ single invitation while any item fails**.
 
 - [ ] `debug: false`.
 - [ ] `researcher_contact` is a real address (not `CHANGE_ME@example.com`).
+- [ ] `backup.public_key` is the researchers' public key (fingerprint
+      `5450 7DFD EE4D 809B 3EF6 5366 0FB8 492D 24AA B71D`), and the private
+      key can decrypt a test backup file on the lab machine.
+- [ ] The Apps Script is updated to the version that accepts backup files
+      (`tools/notify/README.md`, "Updating: encrypted backup files"), and its
+      reply is readable from the page (step U7 there).
+- [ ] `datapipe.slot_offsets`: 0 for every experiment that was never
+      tested; for one that was, the last test's `datapipe_condition` + 1
+      (`SETUP.md` §3), pushed before anyone else opens the link.
 - [ ] `experiment.version` is the version you record for the study.
 - [ ] `datapipe.pilot` and `datapipe.main` hold the six **real**
       experiments, `datapipe.test` the two test ones, and

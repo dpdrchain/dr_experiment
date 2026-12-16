@@ -44,7 +44,11 @@ appeared) in **Japan time** (UTC+9, whatever time zone the participant's
 computer uses), written `YYYY-MM-DDTHH-MM-SS`. It is **the same stamp as in
 that session's contact file** (`<phase>_<group>_contact_<sona_id or participant_id>_<stamp>.csv`, §15),
 and in the file a participant downloads if the upload fails, so the files
-of one session can be matched by name. It equals `session_start_time`
+of one session can be matched by name. A file that did not reach DataPipe
+arrives **encrypted** (§18): as `<name>.csv.asc` from a participant, or as
+`<masked name>_<6 random characters>.csv.asc` in Drive and in the backup
+email (the masked name has `*****` in place of the SONA ID or participant
+ID; the SONA ID is inside, in the rows). The stamp equals `session_start_time`
 (which is in UTC) plus 9 hours.
 
 Times **inside** the file are UTC (ISO 8601, ending in `Z`).
@@ -251,14 +255,15 @@ These repeat identically on every row, so read them from any row with
 | `link_id` | `main_participant_017` | the link, from its code (`?code=`): `<phase>_<group>_<slot, 3 digits or more>`, or for a SONA study code `<phase>_<group>_study` (everyone in that SONA study shares it; `sona_id` tells them apart). The same `link_id` is in the researcher's private code table, so a session joins to it (and to the `pid`, `idate` and `tester` typed there) without the code. **Never the code itself**: the code, its lookup key and its encrypted entry are never recorded. Empty for a `dev.html` session run with the old parameters |
 | `link_phase` | `test` / `pilot` / `main` | the code's phase. **`test` codes set `is_test = True`**. Empty for a `dev.html` session run with the old parameters |
 | `group` | `participant` / `control` | from the link's code (`dev.html`: also `?group=`). A link without a valid code does not start, so this is never empty in a saved file |
-| `slot` | `37` | a whole number, 1 or more. **SONA (a study code):** DataPipe's condition + 1 (1–128), given after the ID screen and stamped on every row, the earlier ones included. **An individual code:** from the code (`dev.html`: also `?slot=`). Slots are numbered from 1 within each phase and group, so pilot slot 3 and main slot 3 use the same row; `link_phase` tells them apart. A fallback individual code uses its fixed slot and does not move DataPipe's counter, so its slot can repeat one the counter gave |
+| `slot` | `37` | a whole number, 1 or more. **SONA (a study code):** ((DataPipe's condition − `slot_offset`) mod 128) + 1 (1–128), given after the ID screen and stamped on every row, the earlier ones included. **An individual code:** from the code (`dev.html`: also `?slot=`). Slots are numbered from 1 within each phase and group, so pilot slot 3 and main slot 3 use the same row; `link_phase` tells them apart. A fallback individual code uses its fixed slot and does not move DataPipe's counter, so its slot can repeat one the counter gave |
 | `slot_source` | `datapipe` | where the slot came from: **`datapipe`** (a study code: DataPipe's condition assignment), **`code`** (an individual code), **`url`** (`dev.html` `?slot=`) |
-| `datapipe_condition` | `36` | DataPipe's number for a study-code session (0–127); `slot = datapipe_condition + 1`. Empty otherwise |
+| `datapipe_condition` | `36` | DataPipe's number for a study-code session (0–127), as DataPipe gave it; `slot = ((datapipe_condition − slot_offset) mod 128) + 1`. Empty otherwise |
+| `slot_offset` | `0` | the counter offset used (`CONFIG.datapipe.slot_offsets`, 0–127, SETUP.md §3) for a study-code session: 0 unless the real experiment was tested before recruiting; always 0 for the test experiment. Empty when the slot did not come from DataPipe |
 | `sona_id` | `1234567` | the participant's SONA survey code, from the link (`?sona_id=`), for a study-code (SONA) session; also the `participant_id` and in the file names. Empty for an individual code (its `sona_id`, if any, is ignored). Probably different for the same person in different SONA studies: name and email (the contact file) link them |
 | `datapipe_route` | `main` | whose DataPipe experiments the session used: `pilot`, `main`, or `test` (every `dev.html` session, or a test code) |
 | `interview_date` | empty | **always empty for `index.html` sessions**: the link carries only a code, and the interview date stays in the researcher's private table, to be added afterwards (join on `link_id`). `dev.html` still fills it from `?idate=YYYY-MM-DD` |
 | `consent_given` | `True` | always `True` in a saved file (declining saves nothing): the one checkbox, the approved consent sentence ("I have understood the explanation above and, of my own free will, agree to participate in this study."), was ticked and "I agree, continue" pressed. The checkbox does not ask about age. Empty only for dev sessions run with the consent screen off |
-| `is_test` | `False` | `True` when a test ID was used (`Z_21121989`, yours, or `CHAIN_2026`, colleagues), **or** the session was started with a test code (`link_phase = test`) |
+| `is_test` | `False` | `True` when a test ID was used (`Z_21121989`, yours, or `CHAIN_2026`, colleagues), **or** the session was started with a test code (`link_phase = test`), **or** a SONA test account (`CONFIG.sona.test_ids`: `24722`, `17411`) used a real SONA link. Those last sessions ran exactly like real ones (real counter, real experiments): **their files are in the pilot's or main's Zenodo deposit**, among the real ones. Exclude them by `is_test`, and also by `sona_id` |
 | `is_dev` | `False` | `True` when the session started from `dev.html`, or was shortened |
 | `shortened` | `False` | `True` when a dev run cut each block to its first `shortened_to` trials (`CONFIG.limits`, dev.html only). Such a session is never valid data |
 | `shortened_to`, `shortened_practice_to` | empty | the limits of a shortened run; empty otherwise. The short test link (`dev.html?code=…&preset=short&n=N`) sets `shortened_to = N` and leaves `shortened_practice_to` empty: its practice is complete |
@@ -275,7 +280,9 @@ These repeat identically on every row, so read them from any row with
 | `contact_saved` | `True` / `False` / empty | whether DataPipe received the separate contact file. Empty if nothing was given, and always empty on Pavlovia (no separate file) |
 | `contact_name`, `contact_email` | as typed | **Pavlovia only** (`contact_storage = results_file`), on the `participant_id` row only; empty if not given. Absent from GitHub files |
 
-**Exclude any session where `is_test`, `is_dev` or `shortened` is `True`.**
+**Exclude any session where `is_test`, `is_dev` or `shortened` is `True`**,
+and any whose `sona_id` is one of the SONA test accounts (`24722`, `17411`).
+A session with `ended_early = True` (§18) stopped before the end.
 
 **Sessions without an ID.** Links carry no ID, so the participant had to
 give either an ID or both a name and an email address.
@@ -320,6 +327,7 @@ slot 130 row 2, and so on.
 | `images_ready_median_ms_b1`, `images_ready_median_ms_b2` | over the block's **main image trials** (catch and practice trials left out): the median of `images_ready_ms` (§7: `images_shown_ts − trial_screen_ts`, 0 when both images were ready before the trial screen). Empty if the block had no main image trials |
 | `images_ready_max_ms_b1`, `images_ready_max_ms_b2` | the same trials: the longest `images_ready_ms` |
 | `images_fallback_n_b1`, `images_fallback_n_b2` | the same trials: how many showed the images the ordinary way (`images_reveal_mode = fallback`, §7). Normally 0 |
+| `images_failed_n_b1`, `images_failed_n_b2` | the block's **main** image trials skipped because the images were not ready in time (`images_failed = True`, §7). Normally 0. Practice trials are not counted. The three columns above leave these trials out. 3 in a row or 5 in a block stop the session (§18) |
 
 ### Experiment
 
@@ -513,7 +521,7 @@ Copied unchanged from the list into every row. See the package's
 | `chosen` | **`A` or `B`**: the image chosen, from `response_side` and `a_is_left`. Empty on catch rows |
 | `rt` | **ms** from the moment **both images were shown** (`images_shown_ts`) to the keypress; keys pressed before that are ignored (catch rows: from the end of the 750 ms lockout). No time limit and no minimum response time: responses under 300 ms are part of the attention check, applied in the analysis |
 | `rt_from_trial_start` | **ms** from the trial screen appearing (`trial_screen_ts`: the question and the two frames) to the keypress = `rt` + `images_ready_ms`. Image trials only |
-| `no_response` | should always be `False`. If `True`, key handling failed and the row needs checking |
+| `no_response` | `False` on every answered trial. `True` on a trial skipped because its images were not ready in time (`images_failed = True`, below); otherwise `True` means key handling failed and the row needs checking |
 | `practice_feedback` | `True` on practice rows followed by a feedback screen; `False` on main and catch rows |
 | `feedback_display` | the feedback screen after this practice trial: `chosen_only` (first practice trial of a block: only the chosen image stays, with the message, for `timing.first_feedback_ms`, 3000 ms), `outline` (the chosen image outlined for `timing.practice_feedback_ms`, 900 ms), or empty (no feedback: main and catch rows). The `practice_feedback` rows carry the same value |
 | `arrows_shown` | `True` when ← and → were shown under the images while choosing (the first practice trial of each block), else `False` |
@@ -568,6 +576,25 @@ The intervals, by subtraction on the same row:
 
 These columns are on image-trial rows only (`block == 'pairs'` with
 `images_shown == True`, practice included). Catch rows do not have them.
+
+**The time limit.** If both images are still not ready
+`timing.image_fail_ms` (10 000 ms) after the trial screen, the trial is
+**skipped**: the images are never shown, no key is accepted, and the
+session goes on (a skipped practice trial gets no feedback screen). The
+row is kept:
+
+| column | on a skipped trial | on every other image trial |
+|---|---|---|
+| `images_failed` | `True` | `False` |
+| `images_failed_ts` | when it was skipped (session clock); `images_failed_ts − trial_screen_ts` ≈ 10 000 | empty |
+| `response`, `response_key`, `response_side`, `chosen`, `rt`, `rt_from_trial_start`, `response_ts`, `images_shown_ts`, `images_ready_ms`, `images_decode_gap_ms`, `images_reveal_mode` | empty | as above |
+| `no_response` | `True` | `False` |
+| `images_ready_before_trial` | `False` | as above |
+| `prev_trial_end_ts`, `fixation_start_ts`, `trial_screen_ts` | kept | as above |
+
+**Drop these rows** from the analysis of choices and response times
+(`images_failed == True`). Main trials only are counted for the
+technical stop (§18).
 
 ### Display verification
 
@@ -964,3 +991,41 @@ entered full screen at all is never guarded, so it cannot get stuck.
 across a reload. After a resumption, the guard starts again only once the
 page is back in full screen, so it never covers the resume screen.
 
+---
+
+## 18. Saving, and sessions that ended early
+
+**Which step saved the file** is on every row, set before the file is
+made (and before it is encrypted), so the file says how it was saved
+(SETUP.md §6d):
+
+| column | meaning |
+|---|---|
+| `save_route` | `datapipe` (step 1: DataPipe, possibly after retries), `apps_script` (step 2: encrypted in the browser, saved by the Apps Script in Drive and emailed), `download` (step 3: the participant downloaded the encrypted file and emailed it), `pavlovia` (Pavlovia's own save), `local` (localhost, plaintext download). Empty only in a file that was never saved (does not happen) |
+| `datapipe_replies` | **only in files saved by step 2 or 3**: DataPipe's reply to each attempt (or the network error), separated by ` \| `, at most 2000 characters. Absent otherwise |
+| `apps_script_reply` | **only in files saved by step 3**: the Apps Script's last reply (or the error), at most 500 characters |
+| `ended_early` | `True` when the session was stopped before its end (a technical stop); `False` on every row of a session that ran to its end |
+| `end_reason` | why it stopped: `images_failed` (the images of 3 main trials in a row, or 5 in one block, were not ready in time, §7). Empty when `ended_early` is `False` |
+
+**A technical stop** (`end_reason = images_failed`): the session stopped
+right after the trial that reached the limit, and was saved at once (the
+three steps, as at the end). Every row of the file says
+`ended_early = True`; the rows up to the stop are complete, with
+`images_failed_n_b<p>` counting the failures, and nothing after it (no
+later trials, word ratings or CDS). Such a session cannot give a complete
+data set; the participant was asked to write to the researcher, and was
+**not** returned to SONA. A reload during the saving saved it again under
+`_resumed<n>` (§16).
+
+**Counting failures.** Practice trials are never counted; a catch trial
+neither counts nor resets the run of failures; a trial whose images were
+shown resets it; the run starts at 0 in each block.
+
+**Decrypting** a `.csv.asc` file: `tools/notify/README.md`, "Decrypting a
+backup file" (the researchers' private key is needed). The decrypted file
+is the same CSV as any other.
+
+**`contact_saved`** (§5) is stamped before the contact file's steps 2 and
+3: it says whether DataPipe received the contact file. If it is `False`,
+look for the contact file among the backup emails (`..._contact_*****_<stamp>.csv`
+masked name) or the participant's second download.

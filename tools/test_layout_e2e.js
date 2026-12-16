@@ -81,7 +81,7 @@ var jsPsychPipe = (function () {
   class P { constructor(j) { this.jsPsych = j; }
     trial(d, t) { push('stub_pipe', { experiment_id: t.experiment_id, filename: t.filename }); var s = this;
       setTimeout(function () { s.jsPsych.finishTrial({ result: { message: 'Success' } }); }, 20); }
-    static saveData(id, f) { push('stub_contact', { experiment_id: id, filename: f }); return Promise.resolve({ message: 'Success' }); } }
+    static saveData(id, f) { push(/_contact_/.test(f) ? 'stub_contact' : 'stub_pipe', { experiment_id: id, filename: f }); return Promise.resolve({ message: 'Success' }); } }
   P.info = { name: 'pipe', parameters: { action: { type: PT.STRING, default: null }, experiment_id: { type: PT.STRING, default: null },
     filename: { type: PT.STRING, default: null }, data_string: { type: PT.STRING, default: null }, wait_message: { type: PT.HTML_STRING, default: '' } } };
   return P; })();`;

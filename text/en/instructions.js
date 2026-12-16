@@ -203,11 +203,11 @@ var TEXT_EN = {
     invalid_title:   'Invalid link',
     invalid_body:    '<p>This link is not valid. Please open the study again from ' +
                      'SONA, or from the link you received, without changing it. ' +
-                     'If it still does not work, please contact the researcher.</p>',
+                     'If it still does not work, please contact {CONTACT}.</p>',
     unchecked_title: 'The link could not be checked',
     unchecked_body:  '<p>Your link could not be checked because of a technical ' +
                      'problem. Please reload the page in a few minutes. If it ' +
-                     'still does not work, please contact the researcher.</p>',
+                     'still does not work, please contact {CONTACT}.</p>',
   },
 
   // --- Consent (the first screen) -------------------------------------------
@@ -572,6 +572,7 @@ var TEXT_EN = {
       'throughout the study.</p>' +
       '<p><b>Distractions:</b> please avoid looking at your phone or other ' +
       'devices during the study, including during the breaks.</p>' +
+      '<p>Please use a stable Wi-Fi connection.</p>' +
       '<p>This applies to laptops and desktop computers alike.</p>',
 
     brightness_title: 'Screen brightness',
@@ -703,26 +704,46 @@ var TEXT_EN = {
   // --- End of session ------------------------------------------------------
   // {CONTACT} is replaced with CONFIG.researcher_contact.
   end: {
-    // Shown by the DataPipe plugin while the file uploads.
+    // Shown while the file uploads.
     saving:       '<div class="card"><h2>Saving your responses</h2>' +
                   '<p>This usually takes a few seconds.</p>' +
                   '<p><b>Please do not close this page.</b></p></div>',
+    // Shown while the upload is tried again (every 10 seconds, for up to a
+    // minute) and while the encrypted copy is sent (save.js).
+    saving_retry: '<div class="card"><p>Your responses are being saved. ' +
+                  'Please keep this page open.</p></div>',
 
     title:        'Thank you',
     body:         '<p>Your responses have been saved.</p>' +
                   '<p>Thank you very much for taking part in this study. ' +
                   'You may now close this page.</p>',
 
+    // The last resort (save.js, step 3): an ENCRYPTED file to download and
+    // email (never the plaintext). Two files when the responses and the
+    // contact details both failed (fail_download_two, fail_button_n with
+    // {N} = 1 and 2, fail_done_two, fail_done_sona_two,
+    // sona_after_download_two). fail_title_contact when only the contact
+    // details failed.
     fail_title:   'Your responses could not be saved automatically',
-    fail_body:    '<p>Please check your network connection.</p>' +
-                  '<p>Please download your responses with the button below and ' +
-                  'send the file by email to {CONTACT}.</p>' +
-                  '<p><b>Please do not close this page until the file has ' +
-                  'downloaded.</b></p>',
-    fail_button:  'Download my responses',
+    fail_title_contact: 'Your contact details could not be saved automatically',
+    fail_network: '<p>Please check your network connection.</p>',
+    fail_download: '<p>Please download the file with the button below and send ' +
+                   'it by email to {CONTACT}. The file is encrypted, so that only ' +
+                   'the researchers can open it.</p>',
+    fail_download_two: '<p>Please download both files with the buttons below and ' +
+                       'send them by email to {CONTACT}. The files are encrypted, ' +
+                       'so that only the researchers can open them.</p>',
+    fail_no_file: '<p>Please contact {CONTACT}.</p>',
+    fail_keep_open: '<p><b>Please do not close this page until the download is ' +
+                    'complete.</b></p>',
+    fail_button:  'Download the file',
+    fail_button_n: 'Download file {N} of 2',
     fail_done:    'The file has been downloaded. Once you have emailed it, ' +
                   'you may close this page. Thank you for taking part in the ' +
                   'study.',
+    fail_done_two: 'Both files have been downloaded. Once you have emailed them, ' +
+                   'you may close this page. Thank you for taking part in the ' +
+                   'study.',
 
     // SONA (study-code sessions): the participant is sent back to SONA.
     // After a confirmed save: body_sona (replaces body), sona_body, the
@@ -734,6 +755,8 @@ var TEXT_EN = {
     body_sona:    '<p>Thank you very much for taking part in this study.</p>',
     fail_done_sona: 'The file has been downloaded. Thank you for taking part ' +
                     'in the study.',
+    fail_done_sona_two: 'Both files have been downloaded. Thank you for taking ' +
+                        'part in the study.',
     sona_body:    '<p>Your responses have been saved. Please do not close this ' +
                   'page: in a few seconds you will be returned to SONA, where ' +
                   'your participation will be recorded. If this does not ' +
@@ -746,6 +769,25 @@ var TEXT_EN = {
                   '<p>After you have emailed the file, please click the button ' +
                   'below to return to SONA, where your participation will be ' +
                   'recorded.</p>',
+    sona_after_download_two:
+                  '<p>After you have emailed the files, please click the button ' +
+                  'below to return to SONA, where your participation will be ' +
+                  'recorded.</p>',
+  },
+
+  // --- Technical stop (main.js) -----------------------------------------
+  // When the images of several trials could not be shown, the session
+  // stops: the data so far are saved and the participant is asked to
+  // contact the researcher. No return to SONA. The screen is one paragraph:
+  // problem + saved + contact; without `saved` when saving fell back to the
+  // encrypted download (then followed by end.fail_download and
+  // end.fail_keep_open). The same text appears if the link is opened again.
+  stop: {
+    title:   'The study cannot continue',
+    problem: 'The study cannot continue because of a technical problem.',
+    saved:   'Your answers so far have been saved.',
+    contact: 'Please contact {CONTACT} and mention that the study stopped ' +
+             'because of a technical problem.',
   },
 
   // --- The slot of a SONA session (DataPipe's condition assignment) --------
@@ -850,7 +892,7 @@ var TEXT_EN = {
       '<div class="card">' +
       '<h2>Some images could not be loaded</h2>' +
       '<p>Please check your internet connection and reload the page.</p>' +
-      '<p>If this keeps happening, please contact the researcher.</p>' +
+      '<p>If this keeps happening, please contact {CONTACT}.</p>' +
       '</div>',
   },
 
@@ -859,6 +901,6 @@ var TEXT_EN = {
     title: 'An error has occurred',
     body:
       '<p>The study could not start. Please reload the page.</p>' +
-      '<p>If the problem continues, please contact the researcher.</p>',
+      '<p>If the problem continues, please contact {CONTACT}.</p>',
   },
 };

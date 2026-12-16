@@ -16,9 +16,222 @@ General rules that apply to every string (see the header of `text/en/instruction
 
 **Not listed here:** the ten rated words, which are the registered Japanese (霞がかった, 色あせた, ベールがかかったような, 生気のない, 現実味のない, 夢のような, 遠く感じる, 絵のような, 重苦しい, 不穏な). The four CDS items are listed (they are verbatim from the published Japanese CDS, so check them against that version rather than for style).
 
-The strings of the latest revision come first: the ID screen and the final screen of SONA sessions, and text corrections (the research assistant's review, and no invitation email for SONA participants). Then those of the SONA revision: the screen shown while the study is prepared, the "try again" screen, and the return to SONA. Then those of the fixation revision: the sentence asking participants to look at the fixation cross, on the screen before part 1's practice. Then those of the full-screen revision: the overlay that asks participants to return to full screen, and the episode questions' introduction (a sentence encouraging the optional questions). Then those of the code-link revision: the two link screens. Then those of the consent revision: the approved consent text (listed for reference, not to check) and the reminder on the episode screens. Then those of the resume and CDS revision (reload warning, resuming, completion message, the CDS items); then those of the text revision (formal register, no dashes, the set-up and brightness screens, optional episode questions, the practice texts by episode); then the v5b strings, then the v4 strings that are still in use, each listed once, under the revision that last changed it. The v4 anchoring, grid and normal-appearance grid strings were removed with those screens.
+The strings of the latest revision come first: the technical stop, the encrypted download, the researcher's address and the Wi-Fi sentence. Then those of the SONA ID revision: the ID screen and the final screen of SONA sessions, and text corrections (the research assistant's review, and no invitation email for SONA participants). Then those of the SONA revision: the screen shown while the study is prepared, the "try again" screen, and the return to SONA. Then those of the fixation revision: the sentence asking participants to look at the fixation cross, on the screen before part 1's practice. Then those of the full-screen revision: the overlay that asks participants to return to full screen, and the episode questions' introduction (a sentence encouraging the optional questions). Then those of the code-link revision: the two link screens. Then those of the consent revision: the approved consent text (listed for reference, not to check) and the reminder on the episode screens. Then those of the resume and CDS revision (reload warning, resuming, completion message, the CDS items); then those of the text revision (formal register, no dashes, the set-up and brightness screens, optional episode questions, the practice texts by episode); then the v5b strings, then the v4 strings that are still in use, each listed once, under the revision that last changed it. The v4 anchoring, grid and normal-appearance grid strings were removed with those screens.
 
-## Latest revision: SONA ID screen, end screen, and text corrections
+## Latest revision: robust saving (image time limit, technical stop, encrypted backup) and the contact address
+
+The technical stop screen, the saving and download screens (the download is now an encrypted file), the researcher's address (dpdr.chain@gmail.com, `CONFIG.researcher_contact`, shown as a link where the text has `{CONTACT}`) on every screen that asked participants to contact the researcher, and the Wi-Fi sentence. Shown here with the address filled in. Formal register; full-width 、 throughout; no dashes. `condition.retry_again` already had the address and is unchanged.
+
+- [ ] **1. instructions.js → `setup.body (the Wi-Fi paragraph)`**  
+  _New paragraph on the set-up screen, after **Distractions** (集中), with no bold label; on this screen only._
+
+  English:
+
+  > Please use a stable Wi-Fi connection.
+
+  日本語（下書き）:
+
+  > 安定したWi-Fi環境でご参加ください。
+
+- [ ] **2. instructions.js → `end.saving_retry`**  
+  _New. Replaces the saving screen while DataPipe is tried again (every 10 seconds, up to a minute)._
+
+  English:
+
+  > Your responses are being saved. Please keep this page open.
+
+  日本語（下書き）:
+
+  > ご回答を保存しています。このページを開いたままお待ちください。
+
+- [ ] **3. instructions.js → `stop.title`**  
+  _New. The title of the technical stop screen (the images could not be loaded, and the session stops)._
+
+  English:
+
+  > The study cannot continue
+
+  日本語（下書き）:
+
+  > 研究を続けることができません
+
+- [ ] **4. instructions.js → `stop.problem + stop.saved + stop.contact`**  
+  _New. One paragraph under that title (the three sentences joined; in Japanese with no space between them). `stop.saved` is left out when the data could not be saved automatically (the download instructions follow instead). The address is shown as a link._
+
+  English:
+
+  > The study cannot continue because of a technical problem. Your answers so far have been saved. Please contact dpdr.chain@gmail.com and mention that the study stopped because of a technical problem.
+
+  日本語（下書き）:
+
+  > 技術的な問題により、本研究を続けることができません。これまでのご回答は保存されました。お手数ですが、dpdr.chain@gmail.comまでご連絡いただき、技術的な問題により研究が中断した旨をお伝えください。
+
+- [ ] **5. instructions.js → `end.fail_title_contact`**  
+  _New. The title of the download screen when only the contact file (name, email) could not be saved._
+
+  English:
+
+  > Your contact details could not be saved automatically
+
+  日本語（下書き）:
+
+  > 連絡先を自動で保存できませんでした
+
+- [ ] **6. instructions.js → `end.fail_network`**  
+  _Split out of the former `end.fail_body` (unchanged wording)._
+
+  English:
+
+  > Please check your network connection.
+
+  日本語（下書き）:
+
+  > 通信環境をお確かめください。
+
+- [ ] **7. instructions.js → `end.fail_download`**  
+  _Changed (was part of `end.fail_body`): the downloaded file is now encrypted._
+
+  English:
+
+  > Please download the file with the button below and send it by email to dpdr.chain@gmail.com. The file is encrypted, so that only the researchers can open it.
+
+  日本語（下書き）:
+
+  > 下のボタンからファイルをダウンロードし、dpdr.chain@gmail.comまでメールでお送りください。このファイルは暗号化されており、研究者のみが開くことができます。
+
+- [ ] **8. instructions.js → `end.fail_download_two`**  
+  _New. The same, when two files are offered (the responses and the contact file)._
+
+  English:
+
+  > Please download both files with the buttons below and send them by email to dpdr.chain@gmail.com. The files are encrypted, so that only the researchers can open them.
+
+  日本語（下書き）:
+
+  > 下のボタンから2つのファイルをダウンロードし、両方をdpdr.chain@gmail.comまでメールでお送りください。これらのファイルは暗号化されており、研究者のみが開くことができます。
+
+- [ ] **9. instructions.js → `end.fail_no_file`**  
+  _New. Shown only if no file can be offered at all (the encryption itself failed)._
+
+  English:
+
+  > Please contact dpdr.chain@gmail.com.
+
+  日本語（下書き）:
+
+  > dpdr.chain@gmail.comまでご連絡ください。
+
+- [ ] **10. instructions.js → `end.fail_keep_open`**  
+  _Split out of the former `end.fail_body` (unchanged wording)._
+
+  English:
+
+  > **Please do not close this page until the download is complete.**
+
+  日本語（下書き）:
+
+  > **ダウンロードが完了するまで、このページを閉じないでください。**
+
+- [ ] **11. instructions.js → `end.fail_button`**  
+  _Changed: "Download your responses" became "Download the file" (回答をダウンロード → ファイルをダウンロード)._
+
+  English:
+
+  > Download the file
+
+  日本語（下書き）:
+
+  > ファイルをダウンロード
+
+- [ ] **12. instructions.js → `end.fail_button_n`**  
+  _New. The two buttons when two files are offered ({N} is 1 or 2)._
+
+  English:
+
+  > Download file 1 of 2
+
+  日本語（下書き）:
+
+  > ファイルをダウンロード（1／2）
+
+- [ ] **13. instructions.js → `end.fail_done_two`**  
+  _New. After both downloads (not SONA)._
+
+  English:
+
+  > Both files have been downloaded. Once you have emailed them, you may close this page. Thank you for taking part in the study.
+
+  日本語（下書き）:
+
+  > 2つのファイルのダウンロードが完了しました。メールでお送りいただいた後、このページを閉じていただいて構いません。実験にご参加いただき、ありがとうございました。
+
+- [ ] **14. instructions.js → `end.fail_done_sona_two`**  
+  _New. After both downloads (SONA)._
+
+  English:
+
+  > Both files have been downloaded. Thank you for taking part in the study.
+
+  日本語（下書き）:
+
+  > 2つのファイルのダウンロードが完了しました。実験にご参加いただき、ありがとうございました。
+
+- [ ] **15. instructions.js → `end.sona_after_download_two`**  
+  _New. Above the "Return to SONA" button after two downloads._
+
+  English:
+
+  > After you have emailed the files, please click the button below to return to SONA, where your participation will be recorded.
+
+  日本語（下書き）:
+
+  > 2つのファイルをメールで送信された後、下のボタンをクリックしてSONAに戻ってください。SONAで参加が記録されます。
+
+- [ ] **16. instructions.js → `link.invalid_body`**  
+  _Changed: 「実験者にご連絡ください」 → the address._
+
+  English:
+
+  > This link is not valid. Please open the study again from SONA, or from the link you received, without changing it. If it still does not work, please contact dpdr.chain@gmail.com.
+
+  日本語（下書き）:
+
+  > このリンクは無効です。SONA、または受け取ったリンクから、変更せずにもう一度開いてください。それでも開けない場合は、dpdr.chain@gmail.comまでご連絡ください。
+
+- [ ] **17. instructions.js → `link.unchecked_body`**  
+  _Changed: the address instead of 「実験者」._
+
+  English:
+
+  > Your link could not be checked because of a technical problem. Please reload the page in a few minutes. If it still does not work, please contact dpdr.chain@gmail.com.
+
+  日本語（下書き）:
+
+  > 技術的な問題により、リンクを確認できませんでした。数分後にページを再読み込みしてください。それでも解決しない場合は、dpdr.chain@gmail.comまでご連絡ください。
+
+- [ ] **18. instructions.js → `preload.error`**  
+  _Changed: the address instead of 「実験者」 (title and first sentence unchanged)._
+
+  English:
+
+  > If this keeps happening, please contact dpdr.chain@gmail.com.
+
+  日本語（下書き）:
+
+  > 解決しない場合はdpdr.chain@gmail.comまでご連絡ください。
+
+- [ ] **19. instructions.js → `error.body`**  
+  _Changed: the address instead of 「実験者」 (first sentence unchanged)._
+
+  English:
+
+  > If the problem continues, please contact dpdr.chain@gmail.com.
+
+  日本語（下書き）:
+
+  > 問題が続く場合はdpdr.chain@gmail.comまでご連絡ください。
+
+## Previous revision: SONA ID screen, end screen, and text corrections
 
 The ID screen and the final screen of SONA sessions, and corrections from the research assistant's review and for SONA (no invitation email), applied in both languages. Same register as the surrounding screens; full-width 、 throughout.
 

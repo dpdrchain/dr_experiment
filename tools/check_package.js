@@ -107,6 +107,7 @@ add(Validate.checkLinkCodes(codesInfo, CONFIG.participant, { devMode: false, pro
     'link codes');
 add(Validate.checkDataPipe(CONFIG), 'DataPipe and SONA');
 add(Validate.checkNotify(CONFIG), 'save notifications');
+add(Validate.checkBackup(CONFIG, { devMode: false }), 'saving and backup');
 
 // --- Files on disk -------------------------------------------------------------
 const named = new Set();

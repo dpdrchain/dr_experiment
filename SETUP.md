@@ -114,6 +114,47 @@ real slot.
 real ID is still a placeholder (in debug mode it warns), and always when a
 real ID equals a test ID or two real IDs are equal.
 
+### The counter offset (`slot_offsets`)
+
+DataPipe's counter of a responses experiment cannot be reset. If you test
+a real experiment before recruiting (a full session through a real SONA
+link, say), the counter has moved on, and the first real participant would
+not get slot 1. **`CONFIG.datapipe.slot_offsets`** fixes that: one offset
+per real responses experiment, an integer from 0 to 127.
+
+```js
+slot_offsets: {
+  pilot: { participant: 0, control: 0 },
+  main:  { participant: 0, control: 0 },
+},
+```
+
+The slot is `((number − offset) mod 128) + 1`, where *number* is the
+counter's reply. With offset 0 this is the usual number + 1. Every row
+records the offset used (`slot_offset`; `datapipe_condition` stays the raw
+number). Test sessions (the test experiment) always use 0. `validate.js`
+refuses a value outside 0 to 127 or not a whole number, and warns when an
+offset is not 0, so that it is a conscious choice.
+
+**Setting it.** After the **last** test on a real experiment, and only
+once that test session is **completed** (its file is on Zenodo):
+
+1. open the test's data file and read its `datapipe_condition`;
+2. set that experiment's offset to `datapipe_condition + 1`;
+3. commit and push, and wait for GitHub Pages to publish it, **before
+   anyone else opens the link**.
+
+*Example.* You ran three test sessions through the pilot participant
+link; the last one's file says `datapipe_condition = 2` (the counter gave
+0, 1, 2). Set `pilot: { participant: 3, control: 0 }`. The next real
+participant gets number 3, and slot ((3 − 3) mod 128) + 1 = **1**.
+Number 130 (the counter wraps at 128, so it replies 2) would give slot 128.
+
+Each offset applies to one experiment only; the other three keep their own
+(0 if they were never tested). Never change an offset once real
+participants have started on that experiment: the slots already given
+would repeat.
+
 ### Setting up the experiments on the DataPipe dashboard
 
 Create the six real experiments, each connected to its **Zenodo record**,
@@ -205,7 +246,8 @@ first 12 trials.
 
 | Symptom | Cause |
 |---|---|
-| Completion screen says FAILURE | "Enable data collection" is off |
+| Completion screen offers an encrypted download | "Enable data collection" is off, and the Apps Script (§6b, §6d) failed too or `notify.url` is empty |
+| A `Backup file received` email instead of `Saved` | "Enable data collection" is off (or DataPipe was down for over a minute): the file is in Drive, encrypted (§6d) |
 | No upload attempted | the page is not on `*.github.io` (`platform: 'auto'`), or `platform` is set to `'local'` |
 | Console: `jsPsychPipe is not defined` | unpkg blocked or offline |
 | File arrives but is empty | check the console for an error thrown before the save node |
@@ -584,7 +626,7 @@ address as `--base-url` (§7).
 - `node tools/notify/test_apps_script.js`: the Apps Script
   (`tools/notify/apps_script.gs`) in Node, with Google's services replaced
   by stand-ins: which messages it accepts, the rows, the emails, the daily
-  cap.
+  caps, and the encrypted backup files (checks, Drive, attachment, reply).
 - `NODE_PATH=~/.cache/dpdr-test/node_modules node tools/test_sona_e2e.js`:
   SONA (§6a): study codes, the slot from DataPipe's condition counter after
   the ID screen, resuming with the same slot, the "try again" screen,
@@ -594,6 +636,16 @@ address as `--base-url` (§7).
   short SONA test link, and that test codes and dev.html never use a real
   slot. Nothing is sent: DataPipe and SONA are intercepted (it fetches the
   DataPipe plugin 0.4.0 with `npm pack` once).
+- `NODE_PATH=~/.cache/dpdr-test/node_modules node tools/test_robust_saving_e2e.js`:
+  §3 and §6d: the counter offset, the SONA test accounts on a real link,
+  the image time limit, the technical stop (3 in a row, 5 in a block,
+  catch trials, practice not counted, a reload while saving, reopening
+  the link), the three-step saving (DataPipe retried every 10 s, a lost
+  reply then `FILE_EXISTS`, the Apps Script copy decrypted with a
+  temporary test key, the encrypted downloads, the contact file), the
+  contact address on every listed screen and the Wi-Fi sentence.
+  Nothing is sent (DataPipe, SONA and the Apps Script intercepted); needs
+  `gpg`. About twenty minutes.
 
 #### Editing the table in Excel or Numbers
 
@@ -866,9 +918,10 @@ digits (SONA's codes are numbers of 4 to 7 digits); a study code with no
    individual code keep the usual ID screen.
 2. **After the ID screen**, the experiment asks the responses experiment of
    its phase and group (§3) for a condition number (never on page load).
-   While it waits, *"Please wait a moment."* is shown. Slot = number + 1
-   (1 to 128), and slot *n* uses row ((*n* − 1) mod 64) + 1 of the group's
-   table, as for every link.
+   While it waits, *"Please wait a moment."* is shown. Slot = ((number −
+   offset) mod 128) + 1 (1 to 128; the offset is 0 unless set, §3), and
+   slot *n* uses row ((*n* − 1) mod 64) + 1 of the group's table, as for
+   every link.
 3. The slot is **stored at once with the session's progress**, so a reload
    or a resumed session uses the same slot and never asks again.
 4. If the request fails (no network, DataPipe refuses, or no reply in 20
@@ -889,10 +942,13 @@ digits (SONA's codes are numbers of 4 to 7 digits); a study code with no
    links to **SONA's progress page** (`CONFIG.sona.progress_url`, in a new
    tab), where participants can check their participation record
    afterwards; it is never a substitute for the completion URL. Nothing is
-   said about the reward. If the upload fails, the existing download
-   screen is shown, and there is **no automatic return**: once the file has
-   been downloaded, the "Return to SONA" button appears below the email
-   instruction, with the same progress-page line below it.
+   said about the reward. A copy saved by the Apps Script (step 2 of the
+   saving, §6d) counts as saved too. If both DataPipe and the Apps Script
+   fail, the **encrypted** download screen is shown (§6d), and there is
+   **no automatic return**: once the file (or both files) has been
+   downloaded, the "Return to SONA" button appears below the email
+   instruction, with the same progress-page line below it. After a
+   **technical stop** (§6d) there is never a return to SONA.
 
 Every row records `sona_id`, `slot`, `slot_source = datapipe` and
 `datapipe_condition` (the raw number). Files are named
@@ -932,6 +988,25 @@ resumes, or, once finished, sees only the completion message.
   repeat one the counter gave.**
 - **Pavlovia** has no DataPipe: a study code there shows the "Invalid link"
   screen (the reason is in the debug box).
+
+### SONA test accounts on the real links
+
+**`CONFIG.sona.test_ids`** (now `['24722', '17411']`) lists SONA IDs of
+the lab's own SONA test accounts. A session on a **real** SONA study link
+(pilot or main) with one of these `sona_id`s runs **exactly** like a real
+one: it asks the **real** counter for its slot (so it moves the real
+counter, and the offset in §3 is then needed), uploads to the **real**
+experiments, sends the notification and returns to SONA. The only
+differences:
+
+- `is_test = true` on every row (and in the contact file), so it can be
+  excluded;
+- its notification's subject starts with `[TEST] `.
+
+Its files therefore sit in the **pilot's (or main's) Zenodo deposit**,
+among the real ones. Exclude them in the analysis by `is_test` (and, to be
+safe, by these SONA IDs too). `validate.js` checks that each entry is 1 to
+12 letters or digits, written as a string (`'24722'`, not `24722`).
 
 ### The short SONA test link (one test study code, dev.html only)
 
@@ -1068,15 +1143,26 @@ email. Setting it up, step by step: **`tools/notify/README.md`**.
   - `received` when DataPipe has received the file but will upload it to
     Zenodo later. The session counts as saved and the SONA return still
     happens, but **check that file on Zenodo later**;
-  - `save_failed` when the download-and-email screen is shown.
+  - `save_failed` when DataPipe has failed for good (after a minute of
+    retries), before the encrypted copy goes to the Apps Script (§6d). An
+    encrypted backup file email usually follows; if it does not, the
+    participant was shown the encrypted download screen;
+  - `technical_stop` when a session stops because the images did not load
+    (§6d), sent before the data are saved; a `saved`, `received` or
+    `save_failed` follows as usual.
 
   At most one of each per session, never again after a reload. On
   Pavlovia, `saved` or `save_failed` after Pavlovia's own save (nothing in
   Pavlovia's pilot mode); nothing on localhost.
 - **Subjects:** `Saved: main / participant / slot 7`,
-  `Received (Zenodo pending): …`, `Save failed: …`, with `[TEST] ` in
-  front for test codes and `dev.html` (`dev` instead of the phase when a
-  `dev.html` session has no code).
+  `Received (Zenodo pending): …`, `Save failed: …`, `Technical stop: …`,
+  with `[TEST] ` in front for test codes, `dev.html` and the SONA test
+  accounts (§6a) (`dev` instead of the phase when a `dev.html` session has
+  no code).
+- **Encrypted backup files.** The same web app also receives step 2 of the
+  saving (§6d): a data file encrypted in the browser, which it saves in
+  Drive and emails as an attachment (`Backup file received: …`). Setting
+  it up: `tools/notify/README.md`, "Updating: encrypted backup files".
 - **No personal data.** The message carries only the event, phase, group,
   slot, slot source, experiment version, package, `is_test`, `is_dev`, the
   session start, the event time, the duration, and the **masked** file name
@@ -1093,7 +1179,8 @@ email. Setting it up, step by step: **`tools/notify/README.md`**.
   error).
 - **The URL is public** in the experiment's code, so anyone could post to
   it. The script accepts only messages with exactly the expected fields
-  and values, and stops emailing (but keeps logging) after 80 emails a day.
+  and values, and stops emailing (but keeps logging) after 60 notification
+  emails a day (30 backup file emails and 200 Drive saves a day).
 - **A missing notification does not mean missing data** (a closed laptop,
   a network drop, the daily cap), and a row could in theory be faked. So
   regularly (e.g. weekly) compare these three with each other:
@@ -1165,6 +1252,144 @@ the pilot):
 
 The browser test `tools/test_image_reveal_e2e.js` slows decoding down on
 purpose and checks all of this (the self-test list below).
+
+---
+
+## 6d. Robust saving: image time limit, technical stop, three-step saving
+
+### The image time limit
+
+**`CONFIG.timing.image_fail_ms`** (10000). If a pair is still not ready
+(decoded) 10 seconds after its trial screen, the trial is **skipped**: no
+pictures, no response, the session moves on. The row stays in the data
+with `images_failed = true`, `images_failed_ts` (when it was skipped),
+the trial's timestamps up to then, and `response`, `rt`,
+`rt_from_trial_start`, `response_ts`, `images_shown_ts` all empty
+(`no_response = true`). This applies to practice and main trials (catch
+trials have no pictures). A skipped practice trial gets no feedback
+screen. Every row records `images_failed_n_b1` and `_b2` (main trials
+only).
+
+### The technical stop
+
+If the pictures keep failing, the session cannot give useful data, so it
+stops (**`CONFIG.technical_stop`**):
+
+- **3 main image trials in a row** failed, or **5 in one block**;
+- **practice trials never count** (a failed practice trial is still
+  skipped and recorded);
+- **catch trials do not break a run**: failed, catch, failed, failed is 3
+  in a row. A trial whose pictures were shown resets the run;
+- the run is counted within a block (it starts again at 0 in block 2).
+
+What the participant sees: *"The study cannot continue. The study cannot
+continue because of a technical problem. Your answers so far have been
+saved. Please contact dpdr.chain@gmail.com and mention that the study
+stopped because of a technical problem."* (and the Japanese). Nothing
+else of the session runs. Before that screen:
+
+1. every row gets `ended_early = true` and `end_reason = 'images_failed'`;
+2. a `technical_stop` notification is sent (§6b);
+3. the data so far are saved through the **three steps** below, as at
+   the normal end. If they had to fall to step 3, the sentence "Your
+   answers so far have been saved." is left out and the download
+   instructions follow.
+
+**There is never a return to SONA after a stop** (no automatic return,
+no button): the participant contacts you, and you decide about the
+credit. The stop is stored with the session's progress, so a reload
+during the saving goes straight back to the saving (never to the task),
+and **reopening the link later shows the stop screen again** (no resume,
+no SONA).
+
+### Three-step saving
+
+At the end of a session (and after a technical stop) the responses are
+saved in up to three steps; the first that works counts. Every row
+records which one in **`save_route`** (`datapipe`, `apps_script`,
+`download`; `pavlovia` or `local` on those platforms). `save_route` is
+set **before** the file is made (and encrypted), so the file itself says
+how it was saved.
+
+1. **DataPipe**, tried again every **10 seconds for up to a minute**
+   (`CONFIG.backup.retry_every_ms`, `retry_for_ms`; 7 attempts). From the
+   first failure on, the screen says *"Your responses are being saved.
+   Please keep this page open."* DataPipe's reply "a file with this name
+   already exists" (`FILE_EXISTS`) on a **retry** means an earlier attempt
+   did store the file (its reply was lost), so it counts as saved. Every
+   reply DataPipe gave is kept in the debug box and, if step 2 or 3 is
+   needed, in `datapipe_replies`.
+2. **The Apps Script.** The browser **encrypts** the file with the
+   researchers' **public key** (`CONFIG.backup.public_key`, OpenPGP.js
+   6.3.3, vendored in `vendor/openpgp-6.3.3/`, never fetched from a CDN)
+   and posts it to `CONFIG.notify.url` (§6b), which saves it in Drive and
+   emails it as an attachment. Only the encrypted text and a few labels
+   (masked file name, phase, group, slot, `is_test`, `is_dev`) leave the
+   browser. It counts as saved only when the script's reply says
+   `"ok": true` (two attempts). A `save_failed` notification is sent
+   before this step.
+3. **An encrypted download.** If step 2 fails too, the file is encrypted
+   again with `save_route = 'download'` and offered as
+   `<file name>.csv.asc`, with *"Please download the file with the button
+   below and send it by email to dpdr.chain@gmail.com. The file is
+   encrypted, so that only the researchers can open it."* **There is no
+   plaintext download any more** (except on localhost, below).
+
+**The contact file** (name and email) follows the same steps. If its
+upload fails during the session, the browser encrypts it at once and
+keeps only the encrypted copy in its stored progress (the plain text stays
+only in the open page's memory). At the end, DataPipe is tried again
+(with the plain text if the page still has it), then it is sent as its
+own encrypted message to the Apps Script, then offered as a second
+download button ("Download file 2 of 2"). On SONA, the "Return to SONA"
+button appears once every offered file has been downloaded.
+
+**Pavlovia:** Pavlovia's own save comes first; if it fails, steps 2 and 3.
+On success `save_route = 'pavlovia'`. After a technical stop on Pavlovia
+the data go straight to steps 2 and 3 (Pavlovia's upload needs the
+experiment's timeline, which has ended). **Localhost** keeps the
+**plaintext** download (`save_route = 'local'`), for checking files
+during development.
+
+The progress stored in the browser (to resume after a reload) stays
+plaintext, as before, and is deleted once the responses are saved.
+
+### The public key
+
+`CONFIG.backup.public_key` holds the researchers' OpenPGP **public** key
+(fingerprint `5450 7DFD EE4D 809B 3EF6 5366 0FB8 492D 24AA B71D`), pasted
+as armored text, one line per array entry. Only the public key goes in
+the repository; the private key stays on the lab machine (the Zenodo
+backup tools use the same pair). To replace it:
+
+```bash
+gpg --armor --export <fingerprint> > dpdr-public-key.asc
+```
+
+then paste the lines of `dpdr-public-key.asc` into `public_key` (keeping
+the `[ ... ].join('\n')` form), and run `node tools/check_package.js`.
+`validate.js` checks the armor, the checksum and that it is a public key:
+an **empty or invalid key is an error with debug off** (the experiment
+does not start), a warning with debug on; **a private key is always an
+error**.
+
+Decrypting a backup file (an email attachment, a Drive file or a file a
+participant sent): `tools/notify/README.md`, "Decrypting a backup file".
+
+### Testing it
+
+`tools/test_robust_saving_e2e.js` (the self-test list below) runs all of
+this in a browser with DataPipe, SONA and the Apps Script intercepted:
+nothing is sent for real. It makes a temporary gpg key pair, serves the
+experiment with its public key, and decrypts what the browser sent or
+offered. It never touches the real key.
+
+To try the real Apps Script once it is updated: run a short SONA test
+link session (§6a) with DataPipe failing (for example, switch off "Enable
+data collection" on the **test** responses experiment for a minute): the
+`Save failed` email, then a `Backup file received` email with the
+`.csv.asc` attachment, should arrive. Switch data collection back on
+afterwards.
 
 ---
 
@@ -1325,7 +1550,7 @@ branch: `tools/sync_to_pavlovia.sh ~/pavlovia/<project> v5c-switch`.
 | Symptom (debug box on the last screen) | Cause |
 |---|---|
 | Pavlovia session: NOT opened | experiment not activated (no `config.json`), set to Inactive, or no credits/licence |
-| Saving to Pavlovia FAILED | as above, or the network dropped at the end; the participant gets the download-and-email screen |
+| Saving to Pavlovia FAILED | as above, or the network dropped at the end; the encrypted copy goes to the Apps Script (§6d), or, if that fails too, the participant gets the encrypted download screen |
 | PILOTING — file downloaded | you used the Pilot button, or the experiment is not Running |
 | Page blank, console `initJsPsych is not defined` | `libraries: 'pavlovia'` but Pavlovia did not serve `lib/vendors/`; use `'bundled'` |
 

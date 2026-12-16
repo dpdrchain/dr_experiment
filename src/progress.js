@@ -453,17 +453,44 @@ var Progress = (function () {
     return v;
   }
 
-  // The contact (name/email) upload succeeded: remembered, so a resumed
-  // session never uploads it twice.
-  function noteContact(saved, filename) {
+  // The contact (name/email) upload: remembered, so a resumed session
+  // never uploads it twice. When it failed, `encrypted` is the contact
+  // file ENCRYPTED with CONFIG.backup.public_key (save.js), so a resumed
+  // session can still send it (save.js, steps 2 and 3); the plaintext is
+  // never stored.
+  function noteContact(saved, filename, encrypted) {
     if (!_active() || !_log) return;
+    var prev = _log.contact || {};
     _log.contact = { saved: !!saved, filename: filename || null,
+                     encrypted: saved ? null : (encrypted || prev.encrypted || null),
                      at: new Date().toISOString() };
     _set(_k('log'), _log);
   }
 
   function contactSavedBefore() {
     return !!(_log && _log.contact && _log.contact.saved);
+  }
+  // The stored contact record { saved, filename, encrypted } or null.
+  function storedContact() {
+    return (_log && _log.contact) ? _log.contact : null;
+  }
+
+  // -----------------------------------------------------------------------
+  // The technical stop (main.js): remembered with the progress, so a reload
+  // goes straight to the saving and the stop screen, never back to the
+  // task. A restart point of kind 'save' with every row so far (the file
+  // name then gets _resumed<n>, as for a resume at the saving step).
+  // -----------------------------------------------------------------------
+  function stopNow(reason) {
+    if (!_active() || !_log) return;
+    _log.stopped = { reason: reason, at: new Date().toISOString() };
+    _set(_k('log'), _log);
+    _checkpoint(-1, 'save');
+  }
+  // The stop reason of the session being resumed (or of this session), or
+  // null.
+  function stopped() {
+    return (_log && _log.stopped) ? _log.stopped.reason : null;
   }
 
   function _pagehide() {
@@ -502,6 +529,13 @@ var Progress = (function () {
   function isLinkCompleted(linkId) {
     if (!linkId || !available()) return false;
     return !!_get(_doneKey('link', linkId));
+  }
+  // The completion record of a link or a typed ID ({ at, outcome, dev }), or
+  // null. outcome: 'saved', 'failed', 'technical_stop' or
+  // 'technical_stop_download'.
+  function doneRecord(kind, value) {
+    if (!value || !available()) return null;
+    return _get(_doneKey(kind, value));
   }
 
   // Has this participant ID been completed in this browser?
@@ -574,6 +608,10 @@ var Progress = (function () {
     takeRestElapsed:    takeRestElapsed,
     noteContact:        noteContact,
     contactSavedBefore: contactSavedBefore,
+    storedContact:      storedContact,
+    stopNow:            stopNow,
+    stopped:            stopped,
+    doneRecord:         doneRecord,
     guard:              guard,
     guardOn:            guardOn,
     isLinkCompleted:    isLinkCompleted,

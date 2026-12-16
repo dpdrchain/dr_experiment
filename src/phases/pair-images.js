@@ -35,8 +35,11 @@
  * both images have loaded or failed, then shows both together the ordinary
  * way, and the row says images_reveal_mode = 'fallback'.
  *
- * There is no time limit on the wait (as asked): the images were already
- * downloaded by the block's preload gate, so decoding is all that is left.
+ * TIME LIMIT: if the pair is still not shown CONFIG.timing.image_fail_ms
+ * (10 s) after the trial screen appeared, the trial is skipped: it ends with
+ * no response and its row says images_failed = true (images_failed_ts: when
+ * it was skipped; the other timestamps as usual). pairs.js counts the
+ * failures of the main trials for the technical stop (main.js).
  *
  * THE SESSION CLOCK: every *_ts column is milliseconds since the session
  * start (session_start_time), from the browser's high-resolution clock
@@ -176,6 +179,8 @@ var PairImages = (function () {
  *     are decoded (PairImages above);
  *   - the keyboard listener starts at the reveal: keys pressed before it
  *     are ignored, and rt is measured from it;
+ *   - fail_ms: not shown by then, the trial ends without a response
+ *     (images_failed, images_failed_ts);
  *   - it records, on the session clock (Record.sessionTs):
  *       trial_screen_ts     the trial screen (question and frames) drawn
  *       images_shown_ts     both images made visible
@@ -192,6 +197,10 @@ var jsPsychPairChoice = (function (jspsych) {
     parameters: {
       stimulus: { type: jspsych.ParameterType.HTML_STRING, pretty_name: 'Stimulus', default: undefined },
       choices:  { type: jspsych.ParameterType.KEYS, pretty_name: 'Choices', default: 'ALL_KEYS' },
+      // ms after the trial screen appears: if the images are still not
+      // shown, the trial ends without a response (images_failed = true).
+      // null: no limit.
+      fail_ms:  { type: jspsych.ParameterType.INT, pretty_name: 'Fail after', default: null },
     },
   };
 
@@ -204,13 +213,15 @@ var jsPsychPairChoice = (function (jspsych) {
       var screenAt = performance.now();
       var pair = PairImages.attach(display_element, true);
       var readyBefore = !!(pair && pair.settled);
-      var shownAt = null, listener, ended = false;
+      var shownAt = null, listener, ended = false, failTimer = null;
       var self = this;
 
-      var end_trial = function (info, respAt) {
+      var end_trial = function (info, respAt, failedAt) {
         if (ended) return;
         ended = true;
+        if (failTimer !== null) clearTimeout(failTimer);
         if (listener !== undefined) self.jsPsych.pluginAPI.cancelKeyboardResponse(listener);
+        var failed = (failedAt !== undefined);
         var data = {
           // rt from the reveal, on the same clock as the timestamps (jsPsych's
           // own rt would start a fraction of a ms later, with the listener).
@@ -223,8 +234,11 @@ var jsPsychPairChoice = (function (jspsych) {
           rt_from_trial_start:       info ? Math.round(respAt - screenAt) : null,
           images_ready_ms:           shownAt === null ? null : Math.round((shownAt - screenAt) * 10) / 10,
           images_ready_before_trial: readyBefore,
-          images_decode_gap_ms:      pair ? PairImages.decodeGap(pair) : null,
-          images_reveal_mode:        pair ? PairImages.mode(pair) : 'fallback',
+          images_decode_gap_ms:      (pair && !failed) ? PairImages.decodeGap(pair) : null,
+          images_reveal_mode:        failed ? null : (pair ? PairImages.mode(pair) : 'fallback'),
+          // Not shown within fail_ms: skipped, no response.
+          images_failed:             failed,
+          images_failed_ts:          failed ? Record.sessionTs(failedAt) : null,
         };
         display_element.innerHTML = '';
         self.jsPsych.finishTrial(data);
@@ -240,6 +254,7 @@ var jsPsychPairChoice = (function (jspsych) {
       // Both images visible in one step; keys from now on.
       var reveal = function () {
         if (ended || shownAt !== null) return;
+        if (failTimer !== null) { clearTimeout(failTimer); failTimer = null; }
         if (pair) PairImages.reveal(pair);
         shownAt = performance.now();
         if (readyBefore) shownAt = screenAt;      // shown with the screen itself
@@ -252,8 +267,22 @@ var jsPsychPairChoice = (function (jspsych) {
         });
       };
 
-      if (!pair || pair.settled) reveal();
-      else pair.ready.then(reveal);
+      if (!pair || pair.settled) {
+        reveal();
+      } else {
+        // The time limit: the images not shown after fail_ms. Both stay
+        // hidden; the trial ends with no response.
+        if (typeof trial.fail_ms === 'number' && trial.fail_ms > 0) {
+          failTimer = setTimeout(function () {
+            failTimer = null;
+            if (!ended && shownAt === null) {
+              display_element.innerHTML = '';
+              end_trial(null, null, performance.now());
+            }
+          }, Math.max(0, trial.fail_ms - (performance.now() - screenAt)));
+        }
+        pair.ready.then(reveal);
+      }
     }
   }
   PairChoicePlugin.info = info;

@@ -89,6 +89,44 @@ var PairsPhase = (function () {
   var _fixStart = null;
   var _lastEnd  = null;
 
+  // Image trials whose images were not shown in time (images_failed):
+  //   _lastFailed  the most recent image trial failed (its feedback screen
+  //                is then skipped)
+  //   _fails[p]    MAIN image trials of block p: { total, run } (run: in a
+  //                row; a shown main image trial ends the run, catch trials
+  //                do not). Practice trials do not count. Stored with the
+  //                progress (state/restore), so a reload keeps the counts.
+  // When run reaches technical_stop.images_failed_in_a_row, or total
+  // reaches images_failed_per_block, the stop handler (main.js) is called.
+  var _lastFailed = false;
+  var _fails = { 1: { total: 0, run: 0 }, 2: { total: 0, run: 0 } };
+  var _onStop = null;
+
+  function setStopHandler(fn) { _onStop = fn; }
+  function state() { return JSON.parse(JSON.stringify(_fails)); }
+  function restore(st) {
+    [1, 2].forEach(function (p) {
+      if (st && st[p] && typeof st[p].total === 'number') {
+        _fails[p] = { total: st[p].total, run: st[p].run || 0 };
+      }
+    });
+  }
+
+  function _countImageTrial(d, ctx) {
+    _lastFailed = (d.images_failed === true);
+    if (ctx.phase !== 'main') return;
+    var f = _fails[ctx.position] || (_fails[ctx.position] = { total: 0, run: 0 });
+    if (_lastFailed) { f.total += 1; f.run += 1; } else { f.run = 0; }
+    var S = CONFIG.technical_stop || {};
+    var inARow = S.images_failed_in_a_row, perBlock = S.images_failed_per_block;
+    if (_lastFailed && _onStop &&
+        ((inARow > 0 && f.run >= inARow) || (perBlock > 0 && f.total >= perBlock))) {
+      console.warn('[Pairs] technical stop: block ' + ctx.position + ', ' + f.run +
+                   ' failed in a row, ' + f.total + ' in the block.');
+      _onStop('images_failed', { position: ctx.position, run: f.run, total: f.total });
+    }
+  }
+
   function _endKey(ctx) { return ctx.position + '|' + ctx.phase; }
   function _markTrialEnd(ctx) { _lastEnd = { key: _endKey(ctx), ts: Record.sessionTs() }; }
   function _prevTrialEnd(ctx) {
@@ -399,7 +437,9 @@ var PairsPhase = (function () {
       stimulus: trialHTML(prompt(ctx.episode), row.left_path, row.right_path,
                           { arrows: arrows }),
       choices: [CONFIG.keys.left, CONFIG.keys.right],
-      // No time limit: responses are self-paced, with no timeout.
+      // No time limit on the response (self-paced). Only the images have
+      // one: not shown within image_fail_ms, the trial is skipped.
+      fail_ms: (CONFIG.timing && CONFIG.timing.image_fail_ms) || null,
       data: data,
       on_load: function () {
         Record.markTaskStart();
@@ -417,13 +457,22 @@ var PairsPhase = (function () {
         d.fixation_start_ts = _fixStart;
         Record.finishPairTrial(d);
         Record.markTaskEnd();
-        // No feedback screen: this was the last screen showing the pair.
-        if (!feedback) PairImages.release();
+        // No feedback screen (or the trial was skipped): this was the last
+        // screen showing the pair.
+        if (!feedback || d.images_failed) PairImages.release();
+        _countImageTrial(d, ctx);
       },
     });
 
-    if (chosenOnly)  nodes.push(_chosenOnlyNode(row, ctx, label));
-    else if (feedback) nodes.push(_feedbackNode(row, ctx, label));
+    // The feedback screen, skipped when the trial was skipped.
+    var fbNode = chosenOnly ? _chosenOnlyNode(row, ctx, label)
+               : (feedback ? _feedbackNode(row, ctx, label) : null);
+    if (fbNode) {
+      nodes.push({
+        timeline: [fbNode],
+        conditional_function: function () { return !_lastFailed; },
+      });
+    }
 
     nodes.push({
       type: jsPsychHtmlKeyboardResponse,
@@ -536,7 +585,7 @@ var PairsPhase = (function () {
       message: T.preload.message,
       show_progress_bar: true,
       continue_after_error: false,
-      error_message: T.preload.error,
+      error_message: Loader.withContact(T.preload.error),
       max_load_time: 300000,          // 5 minutes
       data: { block: 'preload', block_position: position },
       on_error: function (file) {
@@ -696,5 +745,8 @@ var PairsPhase = (function () {
     levelsLine:      levelsLine,
     prompt:          prompt,
     firstFeedback:   firstFeedback,
+    setStopHandler:  setStopHandler,
+    state:           state,
+    restore:         restore,
   };
 })();
