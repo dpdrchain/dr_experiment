@@ -700,6 +700,14 @@ address as `--base-url` (§7).
   (two SONA sessions, an individual code, `dev.html` without a code, and
   the encrypted backup, decrypted with a temporary test key); and
   `validate.js` with debug off. About five minutes.
+- `node tools/test_page_language_e2e.js`: §6e: `<html lang>`, the
+  no-translation attributes and meta tag and the tab title on the consent,
+  episode, image-trial, resume and end screens (index.html with a test
+  study code and an individual test code; the short test link) and on the
+  invalid-link, error, window-too-small and stop screens, in both
+  languages; `page_translated` when a translation is forced; the new
+  "imagine" and word-rating texts exactly, and their fit at 1056 x 666.
+  About twenty minutes.
 
 #### Editing the table in Excel or Numbers
 
