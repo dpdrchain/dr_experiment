@@ -303,12 +303,14 @@ class MakeLinks(unittest.TestCase):
         rc, out = run(CODES, '--private-dir', self.priv, '--public-out', self.pub, '--extend', '--study')
         self.assertEqual(rc, 0, out)
         table = {r['link_id']: r for r in read_rows(self.priv / 'link_codes_private.csv')}
-        sid = ml.short_test_link_id()
-        self.assertEqual(sid, 'test_participant_study')                 # config.js
+        sid = ml.short_test_link_id()                                   # config.js
+        self.assertIn(sid, ('test_participant_study', 'test_control_study'))
+        group = sid.split('_')[1]
+        other = 'control' if group == 'participant' else 'participant'
         rc, out = self.links('--sona', '--dev-short', 41, '--lang', 'ja', '--public-file', self.pub)
         self.assertEqual(rc, 0, out)
         self.assertIn('Wrote 1 short SONA test links', out)
-        f = self.priv / 'links_private_sona_test_participant_ja_short41.csv'
+        f = self.priv / ('links_private_sona_test_' + group + '_ja_short41.csv')
         rows = read_rows(f)
         self.assertEqual([r['link_id'] for r in rows], [sid])
         self.assertEqual(rows[0]['link'], BASE + 'dev.html?code=' + table[sid]['code'] +
@@ -316,7 +318,7 @@ class MakeLinks(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600)
         self.assertNotIn(table[sid]['code'], out)
         # Any other code is refused.
-        rc, out = self.links('--sona', '--dev-short', 41, '--group', 'control')
+        rc, out = self.links('--sona', '--dev-short', 41, '--group', other)
         self.assertEqual(rc, 1, out)
         self.assertIn('refuses any other code', out)
         rc, out = self.links('--sona', '--dev-short', 41, '--phase', 'main')

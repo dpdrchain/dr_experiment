@@ -115,6 +115,11 @@ function configText(opts = {}) {
   let c = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
   const sub = (re, v) => { if (!re.test(c)) throw new Error('config.js: ' + re); c = c.replace(re, v); };
   sub(/platform: 'auto'/, `platform: '${opts.platform || 'github'}'`);
+  // Debug on (the debug box with the reasons), whatever config.js says.
+  sub(/^  debug: (true|false),/m, '  debug: true,');
+  // The short SONA test on the participant study code, as these tests expect,
+  // whichever group config.js uses.
+  sub(/short_test_link_id: '[^']*'/, "short_test_link_id: 'test_participant_study'");
   // The phases in use: as given (both real phases are filled in below).
   sub(/active_phases: \['test', 'pilot'\],/, 'active_phases: ' + JSON.stringify(opts.active || ['test', 'pilot']) + ',');
   for (const ph of ['pilot', 'main']) {

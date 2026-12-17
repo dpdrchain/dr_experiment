@@ -22,7 +22,8 @@
  *       individual test code: the consent screen, an episode screen, a
  *       reload there (the resume screen), an image trial, the end screen;
  *       the uploaded file: language, page_translated false.
- *   L2. dev.html, the short test link, both languages, both groups: the
+ *   L2. dev.html, the short test link (individual test codes), both
+ *       languages, both groups: the
  *       consent, an image trial and the end screen; the new texts exactly
  *       as given (the control group's "imagine" screen and its reinstatement
  *       screen, the word-rating instruction of both groups), the old ones
@@ -117,6 +118,11 @@ function configText(opts = {}) {
   let c = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
   const sub = (re, v) => { if (!re.test(c)) throw new Error('config.js: ' + re); c = c.replace(re, v); };
   sub(/platform: 'auto'/, `platform: '${opts.platform || 'github'}'`);
+  // Debug on (the debug box with the reasons), whatever config.js says.
+  sub(/^  debug: (true|false),/m, '  debug: true,');
+  // The short SONA test on the participant study code, as these tests expect,
+  // whichever group config.js uses.
+  sub(/short_test_link_id: '[^']*'/, "short_test_link_id: 'test_participant_study'");
   // The phases in use: as given (both real phases are filled in below).
   sub(/active_phases: \['test', 'pilot'\],/, 'active_phases: ' + JSON.stringify(opts.active || ['test', 'pilot']) + ',');
   for (const ph of ['pilot', 'main']) {
@@ -445,6 +451,8 @@ const contactLink = (page, sel) => page.evaluate((s) => {
   }
   const uploads = (kind) => svc.dataLog.filter((d) => d.kind === kind);
 
+  const savedUpload = (kind) => svc.dataLog.filter((d) => d.kind === kind && d.what === 'ok');
+
   const TITLE = { ja: '視覚体験に関する研究', en: 'Visual Experience Study' };
   async function pageCheck(page, lang, where, dev) {
     const r = await page.evaluate(() => {
@@ -520,8 +528,8 @@ const contactLink = (page, sel) => page.evaluate((s) => {
         console.log(`\nL2. dev.html, the short test link, ?lang=${lang}, ${group}`);
         svc.reset();
         const ctx = await context();
-        const code = C['test_' + group + '_study'];
-        const page = await open(ctx, `dev.html?code=${code}&sona_id=SHORT${lang}${group[0]}&lang=${lang}&preset=short&n=3`, {});
+        // The short test link: an individual test code (both groups).
+        const page = await open(ctx, `dev.html?code=${C['test_' + group + '_001']}&lang=${lang}&preset=short&n=3`, {});
         const seen = {}, texts = {};
         await autopilot(page, { on: async (pg, s, isNew) => {
           if (!isNew) return null;

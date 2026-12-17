@@ -119,7 +119,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // With 'main' in active_phases: this test opens main codes on index.html
   // (tools/test_pilot_ready_e2e.js tests the list itself).
   const config = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8')
-    .replace("active_phases: ['test', 'pilot'],", "active_phases: ['test', 'pilot', 'main'],");
+    .replace("active_phases: ['test', 'pilot'],", "active_phases: ['test', 'pilot', 'main'],")
+    // Debug on: with 'main' listed while its settings are placeholders, debug
+    // off would (rightly) refuse to start.
+    .replace(/^  debug: false,/m, '  debug: true,');
 
   // A new browser context = new storage, unless one is given.
   async function open(url, o = {}) {
