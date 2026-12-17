@@ -61,7 +61,7 @@
           initJsPsych, jsPsychHtmlKeyboardResponse, jsPsychSurveyText,
           jsPsychCallFunction, jsPsychFullscreen, jsPsychPreload,
           jsPsychHtmlButtonResponse, jsPsychSurveyLikert, jsPsychSurveyHtmlForm,
-          jsPsychPipe, jsPsychPavlovia, Notify, SaveFlow */
+          jsPsychPipe, jsPsychPavlovia, Notify, SaveFlow, PageLanguage */
 
 // NOTE: there is deliberately no on_finish here. The completion screen
 // waits for the participant to close the page, so the timeline never
@@ -926,6 +926,9 @@ function runExperiment(opts) {
   Progress.register('fullscreen', FullscreenGuard.state, FullscreenGuard.restore);
   // The image-failure counts of the technical stop.
   Progress.register('pairs', PairsPhase.state, PairsPhase.restore);
+  // A browser translation seen before a reload stays recorded.
+  Progress.register('page_language', PageLanguage.state, PageLanguage.restore);
+  PageLanguage.attach(jsPsych);
   PairsPhase.setStopHandler(_technicalStop);
   // Restores the modules and the rows, before the timeline is built.
   Progress.start(jsPsych, key, stored, window.DEV_MODE ? _devConfig() : null);

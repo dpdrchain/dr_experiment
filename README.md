@@ -347,6 +347,8 @@ src/
   platform.js           where it runs (GitHub / Pavlovia / local), loads the libraries
   main.js               session order, link gate (invalid / could not be checked), save
   link-code.js          opens a link code against data/links/codes.json (Web Crypto)
+  page-language.js      <html lang> and the tab title in the session's language, no browser
+                        translation, and page_translated if a browser translated anyway
   fullscreen-guard.js   the "Please return to full screen" overlay, and the exit records
   notify.js             the save notifications (CONFIG.notify.url): one beacon per event
   save.js               saving in three steps (DataPipe retried, encrypted copy to the Apps

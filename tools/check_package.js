@@ -9,6 +9,9 @@
  * the settings index.html would use), and adds the checks the browser
  * cannot make:
  *
+ *   - index.html and dev.html: <html lang> is the default language
+ *     (CONFIG.language), translate="no", class "notranslate", the "google
+ *     notranslate" meta tag, and src/page-language.js loaded;
  *   - the image names follow <scene>__c<level>__s<level>.png (a dev.html
  *     check, for the trial label; validate.js checkImageNames);
  *   - every image named by any list row (catch rows included) or practice
@@ -108,6 +111,26 @@ add(Validate.checkLinkCodes(codesInfo, CONFIG.participant, { devMode: false, pro
 add(Validate.checkDataPipe(CONFIG), 'DataPipe and SONA');
 add(Validate.checkNotify(CONFIG), 'save notifications');
 add(Validate.checkBackup(CONFIG, { devMode: false }), 'saving and backup');
+
+// --- The HTML pages: no browser translation (src/page-language.js) -------------
+// Each page participants can reach must say lang = CONFIG.language (the
+// default language, until the script sets the session's), translate="no",
+// class "notranslate", and the "google notranslate" meta tag.
+(() => {
+  const errors = [];
+  ['index.html', 'dev.html'].forEach((f) => {
+    const h = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    const tag = (h.match(/<html\b[^>]*>/i) || [''])[0];
+    const want = CONFIG.language === 'ja' ? 'ja' : 'en';
+    const lang = (tag.match(/\blang="([^"]*)"/) || [])[1];
+    if (lang !== want) errors.push(`${f}: <html lang="${lang}"> must be "${want}", the default language (CONFIG.language).`);
+    if (!/\btranslate="no"/.test(tag)) errors.push(`${f}: <html> must have translate="no".`);
+    if (!/\bclass="[^"]*\bnotranslate\b/.test(tag)) errors.push(`${f}: <html> must have the class "notranslate".`);
+    if (!/<meta name="google" content="notranslate">/.test(h)) errors.push(`${f}: the <meta name="google" content="notranslate"> tag is missing.`);
+    if (!/<script src="src\/page-language\.js"><\/script>/.test(h)) errors.push(`${f}: src/page-language.js is not loaded.`);
+  });
+  add({ errors, warnings: [] }, 'pages (no translation)');
+})();
 
 // --- Files on disk -------------------------------------------------------------
 const named = new Set();

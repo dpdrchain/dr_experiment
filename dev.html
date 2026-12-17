@@ -11,9 +11,15 @@
 
      Participants use index.html, which does not load the menu.
      ======================================================================= -->
-<html lang="en">
+<html lang="en" translate="no" class="notranslate">
 <head>
   <meta charset="utf-8">
+  <!-- The participant must see exactly our text: no browser translation.
+       <html> above has translate="no" and class "notranslate"; its lang is
+       the configured default language (CONFIG.language; checked by
+       tools/check_package.js) and src/page-language.js sets it to the
+       session's language (?lang=). See SETUP.md, "Browser translation". -->
+  <meta name="google" content="notranslate">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DEV — Visual Experience Study</title>
 
@@ -45,6 +51,7 @@
   <script src="src/text-align.js"></script>
   <script src="src/link-code.js"></script>
   <script src="src/loader.js"></script>
+  <script src="src/page-language.js"></script>
   <script src="src/validate.js"></script>
   <script src="src/record.js"></script>
   <script src="src/progress.js"></script>

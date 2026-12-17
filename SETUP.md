@@ -1448,6 +1448,35 @@ afterwards.
 
 ---
 
+## 6e. Browser translation
+
+Participants must see exactly our text. A browser that translates pages
+decides from the page's language, and once took a Japanese session for
+English and machine-translated it into garbled Japanese. So:
+
+- **The page tells browsers not to translate it.** `index.html` and
+  `dev.html` have `<meta name="google" content="notranslate">`, and
+  `translate="no"` and the class `notranslate` on `<html>`. Everything
+  shown is inside `<html>`, so every screen is covered.
+- **The page's language is the session's.** `src/page-language.js` sets
+  `<html lang>` to `ja` or `en` (from `?lang=`, or `CONFIG.language`)
+  before anything is shown, and again after a reload; the static `lang`
+  in the two HTML files is the default language, `CONFIG.language`
+  (`node tools/check_package.js` reports a mismatch). The browser tab's
+  title follows the language too: 「視覚体験に関する研究」 or "Visual
+  Experience Study".
+- **A translation that happens anyway is recorded:** `page_translated`
+  and `page_translated_ts` on every row (`DATA_DICTIONARY.md`).
+
+**Testers: still make sure browser translation is off** (in Chrome:
+Settings → Languages → "Use Google Translate", or "Never translate"
+for the language), and that no translation extension is active. The
+automatic tests check the attributes and the meta tag on every screen,
+but their browser has no translation service, so they cannot show that a
+real browser actually stops translating.
+
+---
+
 ## 7. Pavlovia
 
 The same files run on GitHub Pages and on Pavlovia. With `platform: 'auto'`

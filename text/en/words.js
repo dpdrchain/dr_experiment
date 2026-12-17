@@ -45,16 +45,16 @@ var WORDS_EN = {
       'interview</b> (<span class="ep-words-inline">{WORDS}</span>).</p>' +
       '<p><b>During that episode, how well does each word describe how your ' +
       'surroundings looked?</b></p>' +
-      '<p>Please rate every word from 0 (not at all) to 6 (exactly). Some ' +
-      'words will not apply at all. This is expected; please rate every ' +
-      'word nonetheless.</p>',
+      '<p>Please rate every word from 0 (not at all) to 6 (exactly). There are ' +
+      'no right or expected answers; please answer according to your own ' +
+      'impression.</p>',
     control:
       '<p>On the next screen you will see a list of words.</p>' +
       '<p><b>How well does each word describe how the surroundings might ' +
       'look to someone experiencing derealization?</b></p>' +
-      '<p>Please rate every word from 0 (not at all) to 6 (exactly). Some ' +
-      'words will not apply at all. This is expected; please rate every ' +
-      'word nonetheless.</p>',
+      '<p>Please rate every word from 0 (not at all) to 6 (exactly). There are ' +
+      'no right or expected answers; please answer according to your own ' +
+      'impression.</p>',
   },
 
   // The one-line header above the grid.
