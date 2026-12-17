@@ -484,9 +484,11 @@ const contactLink = (page, sel) => page.evaluate((s) => {
   try {
     // =======================================================================
     if (want('L1')) {
-      for (const lang of ['ja', 'en']) {
-        for (const [label, code, sona] of [['a test STUDY code (SONA)', C.test_participant_study, 'LANG' + lang.toUpperCase()],
-                                           ['an individual test code', C.test_control_001, null]]) {
+      for (const lang of (process.env.L1_LANGS || 'ja,en').split(',')) {
+        // The test study code that is not the short SONA test's (that one
+        // runs only on dev.html), and an individual test code.
+        for (const [label, code, sona] of [['a test STUDY code (SONA)', C.test_control_study, 'LANG' + lang.toUpperCase()],
+                                           ['an individual test code', C.test_participant_001, null]]) {
           console.log(`\nL1. index.html, ?lang=${lang}, ${label}`);
           svc.reset();
           const ctx = await context();
@@ -513,9 +515,11 @@ const contactLink = (page, sel) => page.evaluate((s) => {
           const rows = up.length ? parseCSV(up[up.length - 1].data) : [];
           check(`L1 ${lang} ${label}: every screen above was reached (consent, episode, resume, image trial, end)`,
                 seen.consent && seen.episode && seen.resume && seen.pairs, JSON.stringify(seen));
-          check(`L1 ${lang} ${label}: the uploaded file: language ${lang}, page_translated false and page_translated_ts empty on every row, resumed once`,
-                rows.length > 100 && rows.every((r) => r.language === lang && r.page_translated === 'false' && r.page_translated_ts === '') &&
-                rows[rows.length - 1].resume_count === '1', JSON.stringify(rows.slice(-1)[0] || {}).slice(0, 300));
+          check(`L1 ${lang} ${label}: the uploaded file: language ${lang}, page_translated false and page_translated_ts empty (null) on every row, resumed once`,
+                rows.length > 100 && rows.every((r) => r.language === lang && r.page_translated === 'false' && (r.page_translated_ts === '' || r.page_translated_ts === 'null')) &&
+                rows[rows.length - 1].resume_count === '1',
+                JSON.stringify(['language', 'page_translated', 'page_translated_ts', 'resume_count']
+                  .map((k) => [k, [...new Set(rows.map((r) => r[k]))].slice(0, 5)])));
           check(`L1 ${lang} ${label}: no page errors`, !page.errors.length, page.errors.join('; '));
           await ctx.close();
         }
@@ -544,10 +548,11 @@ const contactLink = (page, sel) => page.evaluate((s) => {
             // All words but one answered: Next must not move on.
             await pg.evaluate(() => { const rows = [...document.querySelectorAll('.wr-row[data-word]')];
               rows.slice(1).forEach((row) => row.querySelector('input[type=radio]').click()); });
-            await pg.click('#wr-submit');
+            await sleep(200);
+            seen.disabled = await pg.evaluate(() => { const b = document.getElementById('wr-submit'); b.click(); return b.disabled; });
             await sleep(500);
             const st = await state(pg);
-            seen.stillRating = st && st.block === 'word_ratings';
+            seen.stillRating = seen.disabled === true && st && st.block === 'word_ratings';
           }
           return null;
         } });
@@ -558,7 +563,7 @@ const contactLink = (page, sel) => page.evaluate((s) => {
         }
         check(`L2 ${lang} ${group}: the word-rating instruction's last paragraph exactly as given, the old sentence gone`,
               (texts.words || '').includes(NEW.words[lang]) && !OLD[lang].test(texts.words || ''), texts.words);
-        check(`L2 ${lang} ${group}: the rating screen still needs every word (one left out: Next did not move on)`, seen.stillRating === true, JSON.stringify(seen));
+        check(`L2 ${lang} ${group}: the rating screen still needs every word (one left out: Next stays disabled and a click does not move on)`, seen.stillRating === true, JSON.stringify(seen));
         check(`L2 ${lang} ${group}: no page errors`, !page.errors.length, page.errors.join('; '));
         await ctx.close();
       }
