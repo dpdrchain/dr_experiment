@@ -359,6 +359,8 @@ slot 130 row 2, and so on.
 | `images_fit` | whether the real trial layout (each of the session's two questions + two 512 px images) fitted the window whole. Always `True` in a saved file: a window where it did not fit was stopped |
 | `allow_scaling` | `False`: images were a fixed 512 px for everyone |
 | `user_agent` | browser and operating system |
+| `page_translated` | `True` if the browser **translated the page** although the page asks it not to (a participant can still force a translation by hand). Detected when the browser marks the page as translated (Chrome adds the class `translated-ltr` to `<html>` and changes its `lang`); once `True`, it stays `True` on every row, also after a reload. `False` otherwise. A browser that translates without marking the page (possibly Safari) is not detected. **A session with `True` saw machine-translated text instead of ours: check it, and consider excluding it.** Added December 2026: earlier files do not have it |
+| `page_translated_ts` | when the translation was first seen (the session clock, §7); empty when `page_translated` is `False` |
 
 ### Calibration
 

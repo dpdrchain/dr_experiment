@@ -16,9 +16,96 @@ General rules that apply to every string (see the header of `text/en/instruction
 
 **Not listed here:** the ten rated words, which are the registered Japanese (霞がかった, 色あせた, ベールがかかったような, 生気のない, 現実味のない, 夢のような, 遠く感じる, 絵のような, 重苦しい, 不穏な). The four CDS items are listed (they are verbatim from the published Japanese CDS, so check them against that version rather than for style).
 
-The strings of the latest revision come first: the technical stop, the encrypted download, the researcher's address and the Wi-Fi sentence. Then those of the SONA ID revision: the ID screen and the final screen of SONA sessions, and text corrections (the research assistant's review, and no invitation email for SONA participants). Then those of the SONA revision: the screen shown while the study is prepared, the "try again" screen, and the return to SONA. Then those of the fixation revision: the sentence asking participants to look at the fixation cross, on the screen before part 1's practice. Then those of the full-screen revision: the overlay that asks participants to return to full screen, and the episode questions' introduction (a sentence encouraging the optional questions). Then those of the code-link revision: the two link screens. Then those of the consent revision: the approved consent text (listed for reference, not to check) and the reminder on the episode screens. Then those of the resume and CDS revision (reload warning, resuming, completion message, the CDS items); then those of the text revision (formal register, no dashes, the set-up and brightness screens, optional episode questions, the practice texts by episode); then the v5b strings, then the v4 strings that are still in use, each listed once, under the revision that last changed it. The v4 anchoring, grid and normal-appearance grid strings were removed with those screens.
+The strings of the latest revision come first: the control group's "imagine" sentences, the word-rating instruction and the page title. Then those of the robust-saving revision: the technical stop, the encrypted download, the researcher's address and the Wi-Fi sentence. Then those of the SONA ID revision: the ID screen and the final screen of SONA sessions, and text corrections (the research assistant's review, and no invitation email for SONA participants). Then those of the SONA revision: the screen shown while the study is prepared, the "try again" screen, and the return to SONA. Then those of the fixation revision: the sentence asking participants to look at the fixation cross, on the screen before part 1's practice. Then those of the full-screen revision: the overlay that asks participants to return to full screen, and the episode questions' introduction (a sentence encouraging the optional questions). Then those of the code-link revision: the two link screens. Then those of the consent revision: the approved consent text (listed for reference, not to check) and the reminder on the episode screens. Then those of the resume and CDS revision (reload warning, resuming, completion message, the CDS items); then those of the text revision (formal register, no dashes, the set-up and brightness screens, optional episode questions, the practice texts by episode); then the v5b strings, then the v4 strings that are still in use, each listed once, under the revision that last changed it. The v4 anchoring, grid and normal-appearance grid strings were removed with those screens.
 
-## Latest revision: robust saving (image time limit, technical stop, encrypted backup) and the contact address
+## Latest revision: no browser translation, the "imagine" sentences and the word-rating instruction
+
+The control group's "imagine" sentences, the last paragraph of the word-rating instruction (both groups), and the page title. Items 1 to 4 are **reviewed** (ticked); item 5 is new and still to confirm. Formal register; full-width 、 throughout; no dashes. Shown as on screen (bold as **…**).
+
+- [x] **1. instructions.js → `episodes.screens.control.expectation.body`**  
+  _Changed: the second paragraph ("imagine")._ _Source: the research assistant's review._
+
+  English:
+
+  > Derealization is an experience in which one’s surroundings feel strange or detached, as if one were cut off from the world.
+  > 
+  > In one part of this study, you will be asked to imagine how the surroundings look to someone experiencing derealization, and to answer accordingly.
+
+  日本語（確認済み）:
+
+  > 現実感喪失とは、周囲が奇妙に、あるいはよそよそしく感じられ、まるで自分が世界から切り離されているかのように感じられる体験です。
+  > 
+  > この研究の一部では、現実感喪失を体験している人に周囲の風景がどのように見えているかを想像し、回答していただきます。
+
+- [x] **2. instructions.js → `reinstate.body.expectation`**  
+  _Changed: the first paragraph, in the same way as item 1 (no 「と思うか」 / "how you think"); the bold kept on the same words._ _Source: the research assistant's review (wording given with it)._
+
+  English:
+
+  > In this part, please imagine **how the surroundings look to someone experiencing derealization**.
+  > 
+  > Derealization is an experience in which one’s surroundings feel strange or detached, as if one were cut off from the world.
+
+  日本語（確認済み）:
+
+  > このパートでは、**現実感喪失を体験している人に周囲の風景がどのように見えているか**を想像してください。
+  > 
+  > 現実感喪失とは、周囲が奇妙に、あるいはよそよそしく感じられ、まるで自分が世界から切り離されているかのように感じられる体験です。
+
+- [x] **3. words.js → `instruction.participant`**  
+  _Changed: the last paragraph no longer says that some words will not apply._ _Source: the research assistant's review._
+
+  English:
+
+  > On the next screen you will see a list of words.
+  > 
+  > Please think again of **the episode you described in the interview** ({WORDS}).
+  > 
+  > **During that episode, how well does each word describe how your surroundings looked?**
+  > 
+  > Please rate every word from 0 (not at all) to 6 (exactly). There are no right or expected answers; please answer according to your own impression.
+
+  日本語（確認済み）:
+
+  > 次の画面に言葉のリストが表示されます。
+  > 
+  > もう一度、**面接でお話しいただいたエピソード**（{WORDS}）について考えてください。
+  > 
+  > **そのエピソード中、それぞれの言葉は、あなたの周囲の風景の見え方をどの程度よく表していますか。**
+  > 
+  > すべての言葉について、0（まったく当てはまらない）から6（非常によく当てはまる）で評価してください。正しい答えや期待される答えはありません。ご自身の印象のとおりにお答えください。
+
+- [x] **4. words.js → `instruction.control`**  
+  _Changed: the last paragraph, as item 3. Must NOT mention an interview._ _Source: the research assistant's review._
+
+  English:
+
+  > On the next screen you will see a list of words.
+  > 
+  > **How well does each word describe how the surroundings might look to someone experiencing derealization?**
+  > 
+  > Please rate every word from 0 (not at all) to 6 (exactly). There are no right or expected answers; please answer according to your own impression.
+
+  日本語（確認済み）:
+
+  > 次の画面に言葉のリストが表示されます。
+  > 
+  > **それぞれの言葉は、現実感喪失を体験している人にとっての周囲の風景の見え方を、どの程度よく表していると思いますか。**
+  > 
+  > すべての言葉について、0（まったく当てはまらない）から6（非常によく当てはまる）で評価してください。正しい答えや期待される答えはありません。ご自身の印象のとおりにお答えください。
+
+- [ ] **5. instructions.js → `page_title`**  
+  _New. The title of the browser tab (the page's title) in Japanese sessions. To confirm._
+
+  English:
+
+  > Visual Experience Study
+
+  日本語（下書き）:
+
+  > 視覚体験に関する研究
+
+## Previous revision: robust saving (image time limit, technical stop, encrypted backup) and the contact address
 
 The technical stop screen, the saving and download screens (the download is now an encrypted file), the researcher's address (dpdr.chain@gmail.com, `CONFIG.researcher_contact`, shown as a link where the text has `{CONTACT}`) on every screen that asked participants to contact the researcher, and the Wi-Fi sentence. Shown here with the address filled in. Formal register; full-width 、 throughout; no dashes. `condition.retry_again` already had the address and is unchanged.
 
@@ -1597,47 +1684,11 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
 ## Texts, set-up and practice revision: Word ratings
 
-- [ ] **93. words.js → `instruction.participant`**  
-  _Changed: formal register; no dash in the English._
+- [x] **93. words.js → `instruction.participant`**  
+  _Changed again in the translation revision: now at the top of this file (item 3), with the reviewed Japanese._
 
-  English:
-
-  > On the next screen you will see a list of words.
-  > 
-  > Please think again of **the episode you described in the interview** ({WORDS}).
-  > 
-  > **During that episode, how well does each word describe how your surroundings looked?**
-  > 
-  > Please rate every word from 0 (not at all) to 6 (exactly). Some words will not apply at all. This is expected; please rate every word nonetheless.
-
-  日本語（下書き）:
-
-  > 次の画面に言葉のリストが表示されます。
-  > 
-  > もう一度、**面接でお話しいただいたエピソード**（{WORDS}）について考えてください。
-  > 
-  > **そのエピソード中、それぞれの言葉は、あなたの周囲の風景の見え方をどの程度よく表していますか。**
-  > 
-  > すべての言葉について、0（まったく当てはまらない）から6（非常によく当てはまる）で評価してください。まったく当てはまらない言葉もありますが、その場合も、すべての言葉についてご回答ください。
-
-- [ ] **94. words.js → `instruction.control`**  
-  _Changed: formal register. Must NOT mention an interview._
-
-  English:
-
-  > On the next screen you will see a list of words.
-  > 
-  > **How well does each word describe how the surroundings might look to someone experiencing derealization?**
-  > 
-  > Please rate every word from 0 (not at all) to 6 (exactly). Some words will not apply at all. This is expected; please rate every word nonetheless.
-
-  日本語（下書き）:
-
-  > 次の画面に言葉のリストが表示されます。
-  > 
-  > **それぞれの言葉は、現実感喪失を体験している人にとっての周囲の風景の見え方を、どの程度よく表していると思いますか。**
-  > 
-  > すべての言葉について、0（まったく当てはまらない）から6（非常によく当てはまる）で評価してください。まったく当てはまらない言葉もありますが、その場合も、すべての言葉についてご回答ください。
+- [x] **94. words.js → `instruction.control`**  
+  _Changed again in the translation revision: now at the top of this file (item 4), with the reviewed Japanese._
 
 ## Texts, set-up and practice revision: End, loading and error screens
 
@@ -1710,20 +1761,8 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 現実感喪失
 
-- [ ] **101. instructions.js → `episodes.screens.control.expectation.body`**  
-  _LOAD-BEARING. The v4 control anchoring text, last sentence reworded to match the new expectation question. 現実感喪失 should match the Japanese CDS-29. Must not mention an interview._
-
-  English:
-
-  > Derealization is an experience in which one’s surroundings feel strange or detached, as if one were cut off from the world.
-  > 
-  > In one part of this study, please imagine how you think the surroundings look to someone experiencing derealization.
-
-  日本語（下書き）:
-
-  > 現実感喪失とは、周囲が奇妙に、あるいはよそよそしく感じられ、まるで自分が世界から切り離されているかのように感じられる体験です。
-  > 
-  > この研究の一部では、現実感喪失を体験している人には周囲の風景がどのように見えていると思うかを想像してお答えください。
+- [x] **101. instructions.js → `episodes.screens.control.expectation.body`**  
+  _Changed again in the translation revision: now at the top of this file (item 1), with the reviewed Japanese._
 
 - [ ] **102. instructions.js → `episodes.words.label`**  
   _Required free-text field._
@@ -1899,20 +1938,8 @@ _`episodes.questions_intro` changed again: listed under the latest revision._
 
   > 第{N}部（全{TOTAL}部）
 
-- [ ] **118. instructions.js → `reinstate.body.expectation`**  
-  _LOAD-BEARING. Controls only: must NOT mention an interview._
-
-  English:
-
-  > In this part, please imagine **how you think the surroundings look to someone experiencing derealization**.
-  > 
-  > Derealization is an experience in which one’s surroundings feel strange or detached, as if one were cut off from the world.
-
-  日本語（下書き）:
-
-  > このパートでは、**現実感喪失を体験している人には周囲の風景がどのように見えていると思うか**を想像してください。
-  > 
-  > 現実感喪失とは、周囲が奇妙に、あるいはよそよそしく感じられ、まるで自分が世界から切り離されているかのように感じられる体験です。
+- [x] **118. instructions.js → `reinstate.body.expectation`**  
+  _Changed again in the translation revision: now at the top of this file (item 2), with the reviewed Japanese._
 
 - [ ] **119. instructions.js → `reinstate.button`**
 

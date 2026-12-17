@@ -700,6 +700,14 @@ address as `--base-url` (§7).
   (two SONA sessions, an individual code, `dev.html` without a code, and
   the encrypted backup, decrypted with a temporary test key); and
   `validate.js` with debug off. About five minutes.
+- `node tools/test_page_language_e2e.js`: §6e: `<html lang>`, the
+  no-translation attributes and meta tag and the tab title on the consent,
+  episode, image-trial, resume and end screens (index.html with a test
+  study code and an individual test code; the short test link) and on the
+  invalid-link, error, window-too-small and stop screens, in both
+  languages; `page_translated` when a translation is forced; the new
+  "imagine" and word-rating texts exactly, and their fit at 1056 x 666.
+  About twenty minutes.
 
 #### Editing the table in Excel or Numbers
 
@@ -1445,6 +1453,35 @@ data collection" on the **test** responses experiment for a minute): the
 `Save failed` email, then a `Backup file received` email with the
 `.csv.asc` attachment, should arrive. Switch data collection back on
 afterwards.
+
+---
+
+## 6e. Browser translation
+
+Participants must see exactly our text. A browser that translates pages
+decides from the page's language, and once took a Japanese session for
+English and machine-translated it into garbled Japanese. So:
+
+- **The page tells browsers not to translate it.** `index.html` and
+  `dev.html` have `<meta name="google" content="notranslate">`, and
+  `translate="no"` and the class `notranslate` on `<html>`. Everything
+  shown is inside `<html>`, so every screen is covered.
+- **The page's language is the session's.** `src/page-language.js` sets
+  `<html lang>` to `ja` or `en` (from `?lang=`, or `CONFIG.language`)
+  before anything is shown, and again after a reload; the static `lang`
+  in the two HTML files is the default language, `CONFIG.language`
+  (`node tools/check_package.js` reports a mismatch). The browser tab's
+  title follows the language too: 「視覚体験に関する研究」 or "Visual
+  Experience Study".
+- **A translation that happens anyway is recorded:** `page_translated`
+  and `page_translated_ts` on every row (`DATA_DICTIONARY.md`).
+
+**Testers: still make sure browser translation is off** (in Chrome:
+Settings → Languages → "Use Google Translate", or "Never translate"
+for the language), and that no translation extension is active. The
+automatic tests check the attributes and the meta tag on every screen,
+but their browser has no translation service, so they cannot show that a
+real browser actually stops translating.
 
 ---
 

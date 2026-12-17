@@ -192,6 +192,9 @@ var TEXT_EN = {
 
   lang_name: 'English',
 
+  // The browser tab's title (src/page-language.js).
+  page_title: 'Visual Experience Study',
+
   // --- Incomplete link: no valid ?group= or ?slot= -------------------------
   // Same kind of message as a missing participant ID.
   // The link screens (main.js). Nothing is recorded on either.
@@ -301,8 +304,9 @@ var TEXT_EN = {
           body:
             '<p>Derealization is an experience in which one&rsquo;s surroundings ' +
             'feel strange or detached, as if one were cut off from the world.</p>' +
-            '<p>In one part of this study, please imagine how you think the ' +
-            'surroundings look to someone experiencing derealization.</p>',
+            '<p>In one part of this study, you will be asked to imagine how the ' +
+            'surroundings look to someone experiencing derealization, and to ' +
+            'answer accordingly.</p>',
         },
       },
     },
@@ -370,8 +374,8 @@ var TEXT_EN = {
         '<p>Please bring it back to mind as well as you can: where you were, ' +
         'what was around you and what you were doing.</p>',
       expectation:
-        '<p>In this part, please imagine <b>how you think the surroundings ' +
-        'look to someone experiencing derealization</b>.</p>' +
+        '<p>In this part, please imagine <b>how the surroundings look to ' +
+        'someone experiencing derealization</b>.</p>' +
         '<p>Derealization is an experience in which one&rsquo;s surroundings ' +
         'feel strange or detached, as if one were cut off from the world.</p>',
     },

@@ -329,6 +329,7 @@ tools/test_notify_e2e.js        browser test of the save notifications (src/noti
 tools/test_image_reveal_e2e.js  browser test of how a trial's two images are prepared and shown together
 tools/test_robust_saving_e2e.js browser test of the counter offset, image time limit, technical stop and three-step saving
 tools/test_pilot_ready_e2e.js   browser test of active_phases (codes of a phase not in use refused) and the contact file's group, link_phase, link_id
+tools/test_page_language_e2e.js browser test of no browser translation (lang, notranslate, title, page_translated) and the new texts
 tools/notify/apps_script.gs     the Google Apps Script: save notifications, and the encrypted backup files (Drive + email)
 tools/notify/appsscript.json    its manifest (time zone, the narrow permissions, the web app)
 tools/notify/README.md          how to set it up (step by step), and how to test it
@@ -347,6 +348,8 @@ src/
   platform.js           where it runs (GitHub / Pavlovia / local), loads the libraries
   main.js               session order, link gate (invalid / could not be checked), save
   link-code.js          opens a link code against data/links/codes.json (Web Crypto)
+  page-language.js      <html lang> and the tab title in the session's language, no browser
+                        translation, and page_translated if a browser translated anyway
   fullscreen-guard.js   the "Please return to full screen" overlay, and the exit records
   notify.js             the save notifications (CONFIG.notify.url): one beacon per event
   save.js               saving in three steps (DataPipe retried, encrypted copy to the Apps

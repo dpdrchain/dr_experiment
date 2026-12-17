@@ -145,14 +145,22 @@ function configText(opts) {
   let c = fs.readFileSync(path.join(ROOT, 'config.js'), 'utf8');
   const sub = (re, v) => { if (!re.test(c)) throw new Error('config.js: ' + re); c = c.replace(re, v); };
   sub(/platform: 'auto'/, `platform: '${opts.platform || 'github'}'`);
+  // Debug on (the debug box with the reasons), whatever config.js says.
+  sub(/^  debug: (true|false),/m, '  debug: true,');
+  // The short SONA test on the participant study code, as these tests expect,
+  // whichever group config.js uses.
+  sub(/short_test_link_id: '[^']*'/, "short_test_link_id: 'test_participant_study'");
   // Both real phases filled in below, so both in use (main codes run).
   sub(/active_phases: \['test', 'pilot'\],/, "active_phases: ['test', 'pilot', 'main'],");
   for (const ph of ['pilot', 'main']) {
     for (const k of ['participant', 'control', 'contact']) {
-      sub(new RegExp(`'\\[${ph.toUpperCase()} ${k.toUpperCase()}( RESPONSES)? ID\\]'`), `'${IDS[ph][k]}'`);
+      // The phase's DataPipe ID, whatever config.js holds (a placeholder or
+      // the real ID): the block `    <phase>: {` in datapipe, 6-space keys.
+      sub(new RegExp(`(\\n    ${ph}: \\{\\n(?:      \\w+: *'[^']*',[^\\n]*\\n)*?      ${k}: *)'[^']*'`), `$1'${IDS[ph][k]}'`);
     }
     for (const g of ['participant', 'control']) {
-      sub(new RegExp(`'\\[${ph.toUpperCase()} ${g.toUpperCase()} COMPLETION URL\\]'`), `'${URLS[ph][g]}'`);
+      // The SONA completion URL, whatever config.js holds (8-space keys).
+      sub(new RegExp(`(\\n      ${ph}: \\{\\n(?:        \\w+: *'[^']*',[^\\n]*\\n)*?        ${g}: *)'[^']*'`), `$1'${URLS[ph][g]}'`);
     }
   }
   // The real test URL as in config.js, or (testUrl: false) empty.

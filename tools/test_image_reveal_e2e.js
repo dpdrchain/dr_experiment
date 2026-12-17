@@ -309,7 +309,18 @@ async function autopilot(page, opts = {}) {
         case 'practice_intro': case 'practice_end': case 'break': await page.keyboard.press('Space'); break;
         case 'pairs':
           if (s.is_catch) await page.keyboard.press(s.catch_target);
-          else if (!opts.fast) await page.keyboard.press(s.block_trial % 2 ? 'ArrowLeft' : 'ArrowRight');
+          else if (!opts.fast) {
+            // Only once the per-frame check has seen this screen with both
+            // images visible (a frame painted), as the fast in-page answers
+            // do: a key pressed in the frame of the reveal would end the
+            // trial before any frame showed the images, and the screen would
+            // be missing from the per-frame record.
+            await page.waitForFunction(() => {
+              const c = __T.changes[__T.changes.length - 1];
+              return !!c && c.n === 2 && c.nVis === 2 && __T.frames > c.frame;
+            }, null, { timeout: 15000, polling: 'raf' }).catch(() => null);
+            await page.keyboard.press(s.block_trial % 2 ? 'ArrowLeft' : 'ArrowRight');
+          }
           break;
         case 'rest': await page.click('#rest-continue'); break;
         case 'word_ratings':

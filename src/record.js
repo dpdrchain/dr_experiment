@@ -142,6 +142,11 @@ var Record = (function () {
       viewport_height:      window.innerHeight,
       device_pixel_ratio:   window.devicePixelRatio,
       user_agent:           navigator.userAgent,
+
+      // Browser translation (page-language.js): the page asks browsers not
+      // to translate it; true (and when) if one did anyway, else false.
+      page_translated:      PageLanguage.translated().page_translated,
+      page_translated_ts:   PageLanguage.translated().page_translated_ts,
     };
     [1, 2].forEach(function (p) {
       props['practice_trials_b' + p]   = Loader.practiceCount(p);
