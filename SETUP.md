@@ -1374,14 +1374,24 @@ records which one in **`save_route`** (`datapipe`, `apps_script`,
 set **before** the file is made (and encrypted), so the file itself says
 how it was saved.
 
-1. **DataPipe**, tried again every **10 seconds for up to a minute**
-   (`CONFIG.backup.retry_every_ms`, `retry_for_ms`; 7 attempts). From the
-   first failure on, the screen says *"Your responses are being saved.
-   Please keep this page open."* DataPipe's reply "a file with this name
-   already exists" (`FILE_EXISTS`) on a **retry** means an earlier attempt
-   did store the file (its reply was lost), so it counts as saved. Every
-   reply DataPipe gave is kept in the debug box and, if step 2 or 3 is
-   needed, in `datapipe_replies`.
+1. **DataPipe.** One attempt may take up to **60 seconds**
+   (`CONFIG.backup.attempt_timeout_ms`): DataPipe replies only once Zenodo
+   has the file, and the responses file is several megabytes. After a
+   failed attempt, the next starts **10 seconds** later
+   (`retry_every_ms`); no attempt starts more than **90 seconds** after the
+   first (`retry_for_ms`). So at worst (every attempt hanging) about 2.5
+   minutes pass before step 2; attempts failing quickly are tried about 10
+   times. From the first failure on, the screen says *"Your responses are
+   being saved. Please keep this page open."* **If DataPipe answers "a file
+   with this name already exists" (`FILE_EXISTS`) on any attempt, the
+   attempts stop and step 2 follows**: the encrypted backup is sent too (a
+   duplicate copy is harmless, a lost file is not). Every reply DataPipe
+   gave is kept in the debug box and, if step 2 or 3 is needed, in
+   `datapipe_replies`.
+
+   **Every save has its own file name** (§ below, "File names"), so
+   FILE_EXISTS can only come from this same save's earlier attempt (one
+   that timed out but arrived), never from an earlier session.
 2. **The Apps Script.** The browser **encrypts** the file with the
    researchers' **public key** (`CONFIG.backup.public_key`, OpenPGP.js
    6.3.3, vendored in `vendor/openpgp-6.3.3/`, never fetched from a CDN)
@@ -1415,7 +1425,50 @@ experiment's timeline, which has ended). **Localhost** keeps the
 during development.
 
 The progress stored in the browser (to resume after a reload) stays
-plaintext, as before, and is deleted once the responses are saved.
+plaintext, as before, and is deleted **as soon as the responses are
+confirmed saved** (DataPipe or the Apps Script), together with the
+completion record being written, **before** the end screen and the return
+to SONA. If the saving fell to the encrypted download, it stays until
+every file has been downloaded: a reload on the download screen saves
+again (all three steps, under a new file name).
+
+### File names
+
+```
+<phase>_<group>_<sona_id or participant ID>_<set>_<session start>_saved<save time>.csv
+<phase>_<group>_contact_<sona_id or participant ID>_<session start>_saved<upload time>.csv
+```
+
+Both times in Japan time. The save time is when the page's saving began
+(one name for every attempt and the backup of that save); a page that
+saves again (a reload on the download screen) uses a new one. The masked
+name in the notifications and backups is the same with `*****` in place of
+the ID. `_resumed<n>` is no longer used: `resume_count` records resumes.
+The Apps Script accepts the old names and the new ones (it must be updated
+first: `tools/notify/README.md`, U9).
+
+### Reopening a link, old sessions, two tabs
+
+- **A saved session is never resumed.** Opening the link again shows "This
+  study has already been completed". **Test codes and the SONA test
+  accounts** (`CONFIG.sona.test_ids`) record no completion: they start a
+  **new** session (new start time, new file names; a study code asks the
+  counter for a **new slot**, as any test-account session does).
+- **An old unsaved session is started again**, not resumed, when it was
+  last active more than **`CONFIG.progress.max_resume_hours`** (24) hours
+  ago. Its rows so far go out first as an **encrypted backup marked
+  partial** (`…_partial<time>.csv.asc`; the email says "Backup file
+  received (PARTIAL)"); if the Apps Script cannot be reached, that
+  encrypted copy is kept in the browser and sent at the next saving. The
+  new session **keeps a study code's slot** and records
+  `previous_session_start`, `previous_session_last_active` and
+  `previous_session_partial_backup`.
+- **One tab per session.** If the same link is opened in a second tab or
+  window of the same browser while the session runs there, the second shows
+  only *"The study is already open in another tab or window of this
+  browser. Please continue there, and close this page."* and records
+  nothing. Closing the first and reopening the link resumes as usual. (The
+  check needs `BroadcastChannel`, which every current browser has.)
 
 ### The public key
 

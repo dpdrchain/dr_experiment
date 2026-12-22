@@ -264,7 +264,7 @@ function _buildConditionNode(onSlot) {
 // Saving (save.js: three steps; participants can never read their own
 // data).
 //
-// 'github'   -> SaveFlow.run: DataPipe (retried for up to a minute), then
+// 'github'   -> SaveFlow.run: DataPipe (60 s attempts, retried for 90 s), then
 //               the encrypted copy to the Apps Script, then an encrypted
 //               download
 // 'pavlovia' -> Pavlovia finish command; after a failure, steps 2 and 3

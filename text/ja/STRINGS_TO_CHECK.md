@@ -16,9 +16,35 @@ General rules that apply to every string (see the header of `text/en/instruction
 
 **Not listed here:** the ten rated words, which are the registered Japanese (霞がかった, 色あせた, ベールがかかったような, 生気のない, 現実味のない, 夢のような, 遠く感じる, 絵のような, 重苦しい, 不穏な). The four CDS items are listed (they are verbatim from the published Japanese CDS, so check them against that version rather than for style).
 
-The strings of the latest revision come first: the control group's "imagine" sentences, the word-rating instruction and the page title. Then those of the robust-saving revision: the technical stop, the encrypted download, the researcher's address and the Wi-Fi sentence. Then those of the SONA ID revision: the ID screen and the final screen of SONA sessions, and text corrections (the research assistant's review, and no invitation email for SONA participants). Then those of the SONA revision: the screen shown while the study is prepared, the "try again" screen, and the return to SONA. Then those of the fixation revision: the sentence asking participants to look at the fixation cross, on the screen before part 1's practice. Then those of the full-screen revision: the overlay that asks participants to return to full screen, and the episode questions' introduction (a sentence encouraging the optional questions). Then those of the code-link revision: the two link screens. Then those of the consent revision: the approved consent text (listed for reference, not to check) and the reminder on the episode screens. Then those of the resume and CDS revision (reload warning, resuming, completion message, the CDS items); then those of the text revision (formal register, no dashes, the set-up and brightness screens, optional episode questions, the practice texts by episode); then the v5b strings, then the v4 strings that are still in use, each listed once, under the revision that last changed it. The v4 anchoring, grid and normal-appearance grid strings were removed with those screens.
+The strings of the latest revision come first: the "already open in another tab" screen. Then those of the translation revision: the control group's "imagine" sentences, the word-rating instruction and the page title. Then those of the robust-saving revision: the technical stop, the encrypted download, the researcher's address and the Wi-Fi sentence. Then those of the SONA ID revision: the ID screen and the final screen of SONA sessions, and text corrections (the research assistant's review, and no invitation email for SONA participants). Then those of the SONA revision: the screen shown while the study is prepared, the "try again" screen, and the return to SONA. Then those of the fixation revision: the sentence asking participants to look at the fixation cross, on the screen before part 1's practice. Then those of the full-screen revision: the overlay that asks participants to return to full screen, and the episode questions' introduction (a sentence encouraging the optional questions). Then those of the code-link revision: the two link screens. Then those of the consent revision: the approved consent text (listed for reference, not to check) and the reminder on the episode screens. Then those of the resume and CDS revision (reload warning, resuming, completion message, the CDS items); then those of the text revision (formal register, no dashes, the set-up and brightness screens, optional episode questions, the practice texts by episode); then the v5b strings, then the v4 strings that are still in use, each listed once, under the revision that last changed it. The v4 anchoring, grid and normal-appearance grid strings were removed with those screens.
 
-## Latest revision: no browser translation, the "imagine" sentences and the word-rating instruction
+## Latest revision: the study already open in another tab
+
+A new screen: shown when the same session's link is opened in a second tab or window of the same browser while the session runs in the first. Formal register; full-width 、 throughout; no dashes.
+
+- [ ] **1. instructions.js → `session.other_tab_title`**  
+  _New. The title of that screen._
+
+  English:
+
+  > The study is already open
+
+  日本語（下書き）:
+
+  > 研究はすでに開かれています
+
+- [ ] **2. instructions.js → `session.other_tab_body`**  
+  _New. Its text._
+
+  English:
+
+  > The study is already open in another tab or window of this browser. Please continue there, and close this page.
+
+  日本語（下書き）:
+
+  > この研究は、このブラウザの別のタブまたはウィンドウですでに開かれています。そちらで続けていただき、このページを閉じてください。
+
+## Previous revision: no browser translation, the "imagine" sentences and the word-rating instruction
 
 The control group's "imagine" sentences, the last paragraph of the word-rating instruction (both groups), and the page title. Items 1 to 4 are **reviewed** (ticked); item 5 is new and still to confirm. Formal register; full-width 、 throughout; no dashes. Shown as on screen (bold as **…**).
 

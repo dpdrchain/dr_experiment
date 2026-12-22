@@ -20,10 +20,18 @@ Pavlovia project's `data/` folder.
 Each completed session uploads one CSV, named:
 
 ```
-<phase>_<group>_<sona_id or participant_id>_<stimulus_set>_<session start, Japan time>.csv
-e.g. main_participant_1234567_v5c_180_2026-11-30T14-10-40.csv      (SONA)
-     pilot_control_R_4EWNe48BIB50mVI_v5c_180_2026-11-30T15-02-11.csv  (individual code)
+<phase>_<group>_<sona_id or participant_id>_<stimulus_set>_<session start>_saved<save time>.csv
+e.g. main_participant_1234567_v5c_180_2026-11-30T14-10-40_saved2026-11-30T14-58-03.csv      (SONA)
+     pilot_control_R_4EWNe48BIB50mVI_v5c_180_2026-11-30T15-02-11_saved2026-11-30T15-49-30.csv  (individual code)
 ```
+
+(both times in Japan time). **Every save has its own name**: the save time
+is when the saving step began on that page, the same for every DataPipe
+attempt and the backup of that save, and new if the page saves again (a
+reload on the encrypted download screen). So no upload ever reuses an
+earlier file's name. Files saved **before 22 December 2026** have no
+`_saved<save time>` (`…_<session start>.csv`), and a session resumed at
+the saving step then added `_resumed<n>`.
 
 The **phase and group come first**, so the phases and groups can be told
 apart without opening the files. Then the participant's **SONA ID** for a
@@ -42,9 +50,10 @@ never to the real ones.
 The stamp is the **start of the session** (when the consent screen
 appeared) in **Japan time** (UTC+9, whatever time zone the participant's
 computer uses), written `YYYY-MM-DDTHH-MM-SS`. It is **the same stamp as in
-that session's contact file** (`<phase>_<group>_contact_<sona_id or participant_id>_<stamp>.csv`, §15),
+that session's contact file** (`<phase>_<group>_contact_<sona_id or participant_id>_<stamp>_saved<upload time>.csv`, §15),
 and in the file a participant downloads if the upload fails, so the files
-of one session can be matched by name. A file that did not reach DataPipe
+of one session can be matched by name (the session start; the `_saved`
+times differ). A file that did not reach DataPipe
 arrives **encrypted** (§18): as `<name>.csv.asc` from a participant, or as
 `<masked name>_<6 random characters>.csv.asc` in Drive and in the backup
 email (the masked name has `*****` in place of the SONA ID or participant
@@ -853,13 +862,15 @@ answers; neither it nor the approved consent text says that they are
 uploaded straight away.)
 
 ```
-<phase>_<group>_contact_<sona_id or participant_id>_<session start, Japan time>.csv
-e.g. main_participant_contact_1234567_2026-11-30T14-10-40.csv
-     pilot_control_contact_R_4EWNe48BIB50mVI_2026-11-30T15-02-11.csv
+<phase>_<group>_contact_<sona_id or participant_id>_<session start>_saved<upload time>.csv
+e.g. main_participant_contact_1234567_2026-11-30T14-10-40_saved2026-11-30T14-12-02.csv
+     pilot_control_contact_R_4EWNe48BIB50mVI_2026-11-30T15-02-11_saved2026-11-30T15-03-30.csv
 ```
 
-The stamp is the **same** as in the session's response file name (§1),
-although the contact file is uploaded earlier.
+The session start is the **same** as in the session's response file name
+(§1); the upload time (Japan time) is when this contact file was made (the
+ID screen), so a second upload never reuses a name. (Before 22 December
+2026: no `_saved…`.)
 
 | column | meaning |
 |---|---|
@@ -907,7 +918,37 @@ columns below record each interruption, and the analysis decides.
 | `resume_count` | the number of interruptions resumed; 0 if never interrupted |
 | `resume_gap_total_s` | the sum of `gap_seconds` over the interruptions; 0 if none |
 | `resume_storage_error` | UTC, only if a write to the browser's storage failed during the session: from then on the session could not be resumed. Empty otherwise |
-| `data_filename` | the file name the responses were saved under. A session resumed **at the saving step** adds `_resumed<n>` (`n` = its segment), so the upload never clashes with a file an earlier attempt may have saved |
+| `data_filename` | the file name the responses were saved under: `…_<session start>_saved<save time>.csv` (§1). Every save has its own name, so an upload never clashes with an earlier file. (Before 22 December 2026: no `_saved…`, and a session resumed at the saving step added `_resumed<n>`) |
+| `previous_session_start` | only when this session **replaced an old stored one** (below): that session's `session_start_time`. Empty otherwise |
+| `previous_session_last_active` | the same: when the old session was last active (UTC) |
+| `previous_session_partial_backup` | the same: `sent` (its rows reached the Apps Script as a partial backup), `sending` (no answer yet when this row was written), or `not sent (...)` with the reason (the encrypted copy is kept in that browser and sent again at the next saving) |
+
+**An old session is not resumed.** If the stored, unsaved session was last
+active more than `CONFIG.progress.max_resume_hours` (24) hours ago, opening
+the link again does **not** resume it:
+
+- its rows so far are sent first as an **encrypted backup marked partial**
+  (Drive and the "Backup file received (PARTIAL)" email):
+  `<phase>_<group>_*****_<set>_<its session start>_partial<time>.csv.asc`.
+  Decrypted, every row says `partial = True` and `partial_last_active`
+  (when it was last active), with its own `session_start_time`;
+- a **new session** starts from the consent screen, with a new
+  `session_start_time` and file names. A study code (SONA) **keeps the old
+  session's slot** (no new slot request: counterbalancing holds);
+- the new session's rows carry the three `previous_session_*` columns.
+
+**A saved session is never resumed.** As soon as the responses are
+confirmed saved (DataPipe, or the Apps Script), the stored copy is deleted
+and the completion recorded, before the end screen. Opening the link again
+shows "already completed"; for a test code or a SONA test account it starts
+a **new** session (new start time, new file names; a study code asks for a
+new slot). If the saving fell to the encrypted download, the stored copy
+stays until every file has been downloaded, so a reload saves again under
+a new name.
+
+**One tab.** If the link is opened in a second tab of the same browser
+while the session runs, that tab shows only "already open in another tab"
+and records nothing.
 
 **The `resume` row** (one per interruption, the first row of its segment;
 times are UTC, ISO 8601, like every other time stamp — the Japan-time stamp
@@ -1014,7 +1055,8 @@ made (and before it is encrypted), so the file says how it was saved
 | column | meaning |
 |---|---|
 | `save_route` | `datapipe` (step 1: DataPipe, possibly after retries), `apps_script` (step 2: encrypted in the browser, saved by the Apps Script in Drive and emailed), `download` (step 3: the participant downloaded the encrypted file and emailed it), `pavlovia` (Pavlovia's own save), `local` (localhost, plaintext download). Empty only in a file that was never saved (does not happen) |
-| `datapipe_replies` | **only in files saved by step 2 or 3**: DataPipe's reply to each attempt (or the network error), separated by ` \| `, at most 2000 characters. Absent otherwise |
+| `datapipe_replies` | **only in files saved by step 2 or 3**: DataPipe's reply to each attempt (or the network error), separated by ` \| `, at most 2000 characters. Absent otherwise. A reply `exists: … FILE_EXISTS …` means DataPipe said a file with this name already exists: the attempts stopped and the encrypted backup was sent (a duplicate copy is harmless, a lost file is not); with every save under its own name, that file is almost certainly this save's own earlier attempt |
+| `partial`, `partial_last_active` | **only in a partial backup** (§16): `True`, and when the old session was last active. Absent otherwise |
 | `apps_script_reply` | **only in files saved by step 3**: the Apps Script's last reply (or the error), at most 500 characters |
 | `ended_early` | `True` when the session was stopped before its end (a technical stop); `False` on every row of a session that ran to its end |
 | `end_reason` | why it stopped: `images_failed` (the images of 3 main trials in a row, or 5 in one block, were not ready in time, §7). Empty when `ended_early` is `False` |
@@ -1026,8 +1068,8 @@ three steps, as at the end). Every row of the file says
 `images_failed_n_b<p>` counting the failures, and nothing after it (no
 later trials, word ratings or CDS). Such a session cannot give a complete
 data set; the participant was asked to write to the researcher, and was
-**not** returned to SONA. A reload during the saving saved it again under
-`_resumed<n>` (§16).
+**not** returned to SONA. A reload during the saving saved it again under a
+new name (a new `_saved<save time>`, §1).
 
 **Counting failures.** Practice trials are never counted; a catch trial
 neither counts nor resets the run of failures; a trial whose images were
