@@ -555,7 +555,7 @@ var Progress = (function () {
     who = who || {};
     var rec = JSON.stringify({ at: new Date().toISOString(), outcome: outcome || null,
                                dev: !!window.DEV_MODE });
-    if (available() && who.linkPhase !== 'test') {
+    if (available() && who.linkPhase !== 'test' && !who.test) {
       try {
         if (who.linkId) _ls().setItem(_doneKey('link', who.linkId), rec);
         if (who.pid && !who.superuser) _ls().setItem(_doneKey('id', who.pid), rec);

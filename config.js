@@ -379,10 +379,11 @@ var CONFIG = {
   // -----------------------------------------------------------------------
   // Saving (src/save.js): three steps, for the normal end and for a
   // technical stop. Participants can never read their own data.
-  //   1. DataPipe; if the upload fails, again every retry_every_ms for up
-  //      to retry_for_ms ("Your responses are being saved..."). The answers
-  //      stay stored in the browser meanwhile.
-  //   2. If DataPipe still fails: the file is ENCRYPTED in the browser with
+  //   1. DataPipe; if the upload fails, again after retry_every_ms, until
+  //      retry_for_ms after the first attempt ("Your responses are being
+  //      saved..."). The answers stay stored in the browser meanwhile.
+  //   2. If DataPipe still fails, or answers FILE_EXISTS ("a file with this
+  //      name already exists"): the file is ENCRYPTED in the browser with
   //      public_key (OpenPGP.js) and posted to the Apps Script
   //      (CONFIG.notify.url), which keeps it in Google Drive and emails it.
   //      Its reply must confirm it.
@@ -410,12 +411,26 @@ var CONFIG = {
       '=ocqS',
       '-----END PGP PUBLIC KEY BLOCK-----',
     ].join('\n'),
+    // DataPipe (step 1): after a failed attempt, the next starts
+    // retry_every_ms later; no attempt starts more than retry_for_ms after
+    // the first. (FILE_EXISTS stops the attempts: step 2 follows.)
     retry_every_ms:  10000,
-    retry_for_ms:    60000,
-    // One DataPipe attempt gives up after this long.
-    attempt_timeout_ms: 20000,
+    retry_for_ms:    90000,
+    // One DataPipe attempt gives up after this long (DataPipe replies only
+    // once Zenodo has the file, several megabytes).
+    attempt_timeout_ms: 60000,
     // The Apps Script (step 2) gives up after this long.
     apps_script_timeout_ms: 30000,
+  },
+
+  // -----------------------------------------------------------------------
+  // Resuming (progress.js). A stored, unsaved session last active more
+  // than max_resume_hours ago is NOT resumed: its rows so far are sent as
+  // an encrypted backup marked partial, and a new session starts (keeping
+  // a study code's slot). SETUP.md, "Saving and resuming".
+  // -----------------------------------------------------------------------
+  progress: {
+    max_resume_hours: 24,
   },
 
   // -----------------------------------------------------------------------

@@ -1203,6 +1203,11 @@ var Validate = (function () {
         errors.push('CONFIG.backup.' + k + ' must be a number of milliseconds (it is ' + Bk[k] + ').');
       }
     });
+    var P = cfg.progress || {};
+    if (!(typeof P.max_resume_hours === 'number' && P.max_resume_hours > 0)) {
+      errors.push('CONFIG.progress.max_resume_hours must be a number of hours above 0 (it is ' +
+                  P.max_resume_hours + '): an older stored session is started again.');
+    }
     if (!(cfg.notify && cfg.notify.url)) {
       warnings.push('CONFIG.notify.url is empty: if DataPipe fails, the encrypted copy cannot be sent ' +
                     'to the Apps Script (save.js, step 2); the participant goes straight to the ' +

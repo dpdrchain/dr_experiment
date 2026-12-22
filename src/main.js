@@ -322,6 +322,25 @@ function _saveNow(show) {
   return SaveFlow.run(jsPsych, show);
 }
 
+// Who completed: for the completion records (progress.js). A test code and
+// a SONA test account write none (reopening the link starts a NEW session),
+// a superuser ID no ID record.
+function _who() {
+  return { linkId: Loader.completionKey(), linkPhase: Loader.linkPhase(),
+           test: Loader.linkPhase() === 'test' || Loader.isTestSona(),
+           pid: ParticipantID.get(), superuser: ParticipantID.isSuperuser() };
+}
+
+// The saving's result is in. Confirmed saved, with nothing left to
+// download: the stored progress is deleted and the completion recorded NOW,
+// before the end screen and the return to SONA, so a saved session is
+// never resumed. Otherwise (the encrypted download) the stored progress
+// stays until every file has been downloaded: a reload saves again (all
+// three steps, under a new file name).
+function _afterSave(r, outcome) {
+  if (!_saveFailed(r)) Progress.complete(_who(), outcome || 'saved');
+}
+
 function _buildSaveNodes() {
   var nodes = [{ type: jsPsychCallFunction, func: _closingStamps }];
   var platform = Platform.name();
@@ -333,6 +352,7 @@ function _buildSaveNodes() {
       func: function (done) {
         _saveNow(_showIn(jsPsych.getDisplayElement())).then(function (r) {
           SAVE_RESULT = r;
+          _afterSave(r);
           done();
         }, function (e) {
           console.error('[Save] unexpected error', e);
@@ -400,12 +420,14 @@ function _buildSaveNodes() {
     func: function (done) {
       if (UPLOAD_RESULT.success) {
         SAVE_RESULT = { route: 'pavlovia', status: UPLOAD_RESULT.status, downloads: [], replies: [] };
+        _afterSave(SAVE_RESULT);
         done();
         return;
       }
       _showIn(jsPsych.getDisplayElement())(Loader.text().end.saving_retry);
       SaveFlow.afterPavloviaFailure(jsPsych, UPLOAD_RESULT.detail).then(function (r) {
         SAVE_RESULT = r;
+        _afterSave(r);
         done();
       });
     },
@@ -584,15 +606,12 @@ function _buildCompletionNode() {
       return html + '</div>';
     },
     on_load: function () {
-      // The final screen: no more "Leave this page?" dialog; the stored
-      // progress is deleted and the link and the typed ID are recorded as
-      // having completed (not for a test code; no ID record for a
-      // superuser ID).
+      // A saved session was completed when the saving ended (_afterSave).
+      // After the encrypted download, the stored progress stays (and the
+      // "Leave this page?" dialog) until every file has been downloaded;
+      // then the completion is recorded ('failed').
       var r = SAVE_RESULT || { downloads: [] };
       var failed = _saveFailed(r);
-      Progress.complete({ linkId: Loader.completionKey(), linkPhase: Loader.linkPhase(),
-                          pid: ParticipantID.get(), superuser: ParticipantID.isSuperuser() },
-                        failed ? 'failed' : 'saved');
 
       // SONA: back to the study's completion URL with the sona_id, ONLY
       // after the responses were saved (DataPipe, or the Apps Script):
@@ -611,6 +630,7 @@ function _buildCompletionNode() {
         setTimeout(go, delay);
       }
       _wireDownloads(r.downloads || [], function () {
+        Progress.complete(_who(), 'failed');
         var after = document.getElementById('end-sona-after');
         if (after) after.style.display = 'block';
       });
@@ -665,16 +685,18 @@ function _afterStop(reason, info, fromReload) {
     SAVE_RESULT = r;
     var E = Loader.text().end, S = Loader.text().stop;
     var failed = _saveFailed(r);
+    // Saved: completed now, before the stop screen. After the encrypted
+    // download: once every file has been downloaded.
+    _afterSave(r, 'technical_stop');
     var html = '<div class="card end-card stop-card"><h2>' + S.title + '</h2>' +
                _stopText(!failed) + (failed ? _downloadHTML(E, r.downloads, { sona: false, stop: true }) : '');
     if (CONFIG.debug || (window.DEV_MODE && CONFIG.dev && CONFIG.dev.show_save_status)) {
       html += _saveDebugHTML(r);
     }
     show(html + '</div>');
-    Progress.complete({ linkId: Loader.completionKey(), linkPhase: Loader.linkPhase(),
-                        pid: ParticipantID.get(), superuser: ParticipantID.isSuperuser() },
-                      failed ? 'technical_stop_download' : 'technical_stop');
-    _wireDownloads(r.downloads || [], null);
+    _wireDownloads(r.downloads || [], function () {
+      Progress.complete(_who(), 'technical_stop_download');
+    });
   });
 }
 
@@ -904,7 +926,7 @@ function runExperiment(opts) {
   // is checked on the ID screen, the second safeguard.)
   var linkPid = ParticipantID.fromURL();          // dev.html only
   var doneKey = Loader.completionKey();
-  if (!window.DEV_MODE && doneKey && Loader.linkPhase() !== 'test' &&
+  if (!window.DEV_MODE && doneKey && Loader.linkPhase() !== 'test' && !Loader.isTestSona() &&
       Progress.isLinkCompleted(doneKey)) {
     console.log('[Progress] link ' + doneKey + ' has already been completed.');
     jsPsych.run([_completedScreen('link')]);

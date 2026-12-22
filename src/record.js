@@ -73,8 +73,23 @@ var Record = (function () {
   // The session start in Japan time, safe for file names:
   //   2026-10-30T14-12-40
   function sessionStamp() {
-    var jst = new Date(_sessionStartDate().getTime() + JST_OFFSET_MS);
+    return _jstStamp(_sessionStartDate());
+  }
+  // A time as it appears in file names: Japan time, 2026-12-22T13-02-51.
+  function _jstStamp(date) {
+    var jst = new Date(date.getTime() + JST_OFFSET_MS);
     return jst.toISOString().slice(0, 19).replace(/:/g, '-');
+  }
+
+  // The time this page's saving started: in the response file's name
+  // (_saved<time>), so no save ever reuses an earlier name (a resumed
+  // session keeps its session start). Fixed for the page once set: every
+  // attempt and the backup of one save share the name; a reload saves
+  // again under a new one.
+  var _saveStamp = null;
+  function saveStamp() {
+    if (!_saveStamp) _saveStamp = _jstStamp(new Date());
+    return _saveStamp;
   }
 
   // -----------------------------------------------------------------------
@@ -468,30 +483,50 @@ var Record = (function () {
   // -----------------------------------------------------------------------
   // Filename for the uploaded file, the group first so the two groups can
   // be told apart without opening the files:
-  //     <group>_<participant_id>_<stimulus_set>_<session start, Japan time>.csv
-  //     e.g. participant_R_9rJJWk01c767jE8_v5c_180_2026-11-30T14-12-40.csv
+  //     <group>_<participant_id>_<stimulus_set>_<session start>_saved<save time>.csv
+  //     e.g. participant_R_9rJJWk01c767jE8_v5c_180_2026-11-30T14-12-40_saved2026-11-30T14-58-03.csv
   // (Pavlovia adds its own parts around this: see the save node in main.js.)
   // -----------------------------------------------------------------------
   //
   // dev.html sessions start with dev_ (on every platform, and inside the
   // name Pavlovia builds), so they stand out without opening them:
-  //     dev_participant_Z_21121989_v5c_180_2026-11-30T14-12-40.csv
-  //   <phase>_<group>_<sona_id or participant ID>_<set>_<Japan time>.csv
-  // with dev_ in front on dev.html, and no <phase>_ when the session has
-  // no link code (dev.html ?group= and ?slot=). The SONA ID for a
-  // study-code (SONA) session, else the participant ID.
+  //     dev_participant_Z_21121989_v5c_180_2026-11-30T14-12-40_saved2026-11-30T14-20-11.csv
+  //   <phase>_<group>_<sona_id or participant ID>_<set>_<session start>_saved<save time>.csv
+  // (both times Japan time), with dev_ in front on dev.html, and no
+  // <phase>_ when the session has no link code (dev.html ?group= and
+  // ?slot=). The SONA ID for a study-code (SONA) session, else the
+  // participant ID. The save time (saveStamp) makes every save's name new.
   function sessionFilename(participantId) {
     return _fileName(Loader.sonaId() || participantId);
   }
   function _fileName(identifier) {
-    return _namePrefix() + identifier + '_' + Loader.stimulusSet() + '_' + sessionStamp() + '.csv';
+    return _namePrefix() + identifier + '_' + Loader.stimulusSet() + '_' + sessionStamp() +
+           '_saved' + saveStamp() + '.csv';
   }
 
-  // The contact file: <phase>_<group>_contact_<sona_id or participant
-  // ID>_<Japan time>.csv, with the same dev_ and phase rules.
+  // The contact file:
+  //   <phase>_<group>_contact_<sona_id or participant ID>_<session start>_saved<upload time>.csv
+  // with the same dev_ and phase rules; the upload time is when this file
+  // is made (the ID screen), so a second upload never reuses a name.
   function contactFilename(participantId) {
     return _namePrefix() + 'contact_' + (Loader.sonaId() || participantId) + '_' +
-           sessionStamp() + '.csv';
+           sessionStamp() + '_saved' + _jstStamp(new Date()) + '.csv';
+  }
+  // A contact file's name masked: the identifier replaced by "*****".
+  function maskContactName(filename, participantId) {
+    var ident = Loader.sonaId() || participantId;
+    return String(filename).replace('_contact_' + ident + '_', '_contact_*****_');
+  }
+
+  // The partial file of an older session that is started again (main.js,
+  // CONFIG.progress.max_resume_hours): its rows so far, sent as an
+  // encrypted backup:
+  //   <phase>_<group>_<sona_id or participant ID>_<set>_<its session start>_partial<now>.csv
+  function partialFilename(identifier, oldStartISO) {
+    var start = oldStartISO ? new Date(oldStartISO) : new Date();
+    if (isNaN(start.getTime())) start = new Date();
+    return _namePrefix() + identifier + '_' + Loader.stimulusSet() + '_' + _jstStamp(start) +
+           '_partial' + _jstStamp(new Date()) + '.csv';
   }
 
   function _namePrefix() {
@@ -502,27 +537,16 @@ var Record = (function () {
   // 'dev_' on dev.html, '' on index.html: the start of every file name.
   function devPrefix() { return window.DEV_MODE ? 'dev_' : ''; }
 
-  // The name the response file is saved under. A session resumed AT the
-  // saving step (an upload may already have gone through) adds
-  // _resumed<n> (n = the segment), so DataPipe never refuses it as a
-  // duplicate. Recorded as data_filename.
+  // The name the response file is saved under (recorded as
+  // data_filename). Every save has its own (the save time); resumes are
+  // counted in resume_count.
   function dataFilename(participantId) {
-    return _resumedName(sessionFilename(participantId || 'NOID'));
+    return sessionFilename(participantId || 'NOID');
   }
   // The same name with the participant identifier (sona_id or participant
   // ID) replaced by "*****": for the save notification (notify.js).
   function maskedDataFilename() {
-    return _resumedName(_fileName('*****'));
-  }
-  // The contact file's name, masked the same way (save.js, step 2).
-  function maskedContactFilename() {
-    return _namePrefix() + 'contact_*****_' + sessionStamp() + '.csv';
-  }
-  function _resumedName(base) {
-    if (typeof Progress !== 'undefined' && Progress.resumeKind() === 'save') {
-      base = base.replace(/\.csv$/, '_resumed' + Progress.segment() + '.csv');
-    }
-    return base;
+    return _fileName('*****');
   }
 
   // For resuming (progress.js): the times and counts later screens use.
@@ -562,7 +586,9 @@ var Record = (function () {
     devPrefix:         devPrefix,
     dataFilename:      dataFilename,
     maskedDataFilename: maskedDataFilename,
-    maskedContactFilename: maskedContactFilename,
+    maskContactName:   maskContactName,
+    partialFilename:   partialFilename,
+    saveStamp:         saveStamp,
     state:             state,
     restore:           restore,
     sessionStamp:      sessionStamp,
