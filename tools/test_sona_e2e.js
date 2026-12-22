@@ -475,9 +475,9 @@ async function rows(page) {
             JSON.stringify([L.sona_id, L.participant_id, L.datapipe_route, Object.keys(L).filter((k) => /rerout/.test(k))]));
       const resp = pipe.dataLog.filter((d) => !/_contact_/.test(d.filename));
       const cont = pipe.dataLog.filter((d) => /_contact_/.test(d.filename));
-      check('responses to the main participant experiment, main_participant_1234567_v5c_180_<Japan time>.csv',
+      check('responses to the main participant experiment, main_participant_1234567_v5c_180_<session start>_saved<save time>.csv',
             resp.length === 1 && resp[0].id === IDS.main.participant &&
-            /^main_participant_1234567_v5c_180_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(resp[0].filename),
+            /^main_participant_1234567_v5c_180_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d_saved\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(resp[0].filename),
             JSON.stringify(resp.map((d) => [d.id, d.filename])));
       check('contact file to the main contact experiment, main_participant_contact_1234567_..., with sona_id',
             cont.length === 1 && cont[0].id === IDS.main.contact &&

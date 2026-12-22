@@ -34,7 +34,8 @@
  *   E. the beacon blocked (the request aborted), and F. sendBeacon throwing:
  *      nothing changes (end screen, return to SONA, no page errors).
  *   G. a reload during the upload: the session resumes and saves again
- *      (_resumed1); ONE 'saved' beacon, with the _resumed1 name masked.
+ *      under a NEW name (a new save time); ONE 'saved' beacon, with that name
+ *      masked.
  *
  * Needs what tools/test_sona_e2e.js needs. About ten minutes. Exit status
  * 0 = all checks passed.
@@ -419,7 +420,7 @@ async function rows(page) {
         data_filename_masked: masked(realName || '', '1234567'),
       }, ['1234567', 'Test Person', 'test.person@example.com', C.main_participant_study, realName, 'test words', 'R_abcDEF123ghi456']);
       check(`data_filename_masked "${m && m.data_filename_masked}" = the uploaded name with only the sona_id replaced`,
-            m && realName && /^main_participant_1234567_v5c_180_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(realName) &&
+            m && realName && /^main_participant_1234567_v5c_180_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d_saved\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(realName) &&
             m.data_filename_masked === realName.replace('_1234567_', '_*****_'), JSON.stringify([realName, m && m.data_filename_masked]));
       check('the session start matches the data (session_start_time)', m && m.session_start_time === last(r).session_start_time,
             JSON.stringify([m && m.session_start_time, last(r).session_start_time]));
@@ -546,13 +547,15 @@ async function rows(page) {
       await autopilot(page, {});
       await sleep(800);
       const resp = responses();
-      const realName = resp[0] && resp[0].filename;
-      check('resumed and saved again as _resumed1; one beacon, saved',
-            /_resumed1\.csv$/.test(realName || '') && pipe.beacons.length === 1 && JSON.parse(pipe.beacons[0].body).event === 'saved',
-            JSON.stringify([realName, pipe.beacons.map((b) => b.body)]));
+      const heldName = (pipe.dataLog.find((d) => d.held) || {}).filename;
+      const realName = resp.length ? resp[resp.length - 1].filename : null;
+      check('resumed and saved again under a NEW name (another save time than the held upload); one beacon, saved',
+            realName && heldName && realName !== heldName && /_saved\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(realName) &&
+            pipe.beacons.length === 1 && JSON.parse(pipe.beacons[0].body).event === 'saved',
+            JSON.stringify([heldName, realName, pipe.beacons.map((b) => b.body)]));
       const m = JSON.parse((pipe.beacons[0] || { body: '{}' }).body);
-      check(`the masked name keeps _resumed1: ${m.data_filename_masked}`,
-            realName && m.data_filename_masked === realName.replace('_' + SUPER + '_', '_*****_') && /_resumed1\.csv$/.test(m.data_filename_masked));
+      check(`the masked name is the saved name masked: ${m.data_filename_masked}`,
+            realName && m.data_filename_masked === realName.replace('_' + SUPER + '_', '_*****_'));
       const r2 = await page.evaluate(() => Notify.send('saved'));
       await sleep(400);
       check('asked to send saved again: nothing', r2 === false && pipe.beacons.length === 1);
