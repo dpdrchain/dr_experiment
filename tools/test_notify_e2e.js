@@ -131,8 +131,8 @@ function configText(opts) {
   sub(/first_feedback_ms: 3000/, 'first_feedback_ms: 1');
   sub(/rest_ms: 60000/, 'rest_ms: 300');
   // DataPipe retried every 0.5 s for 2 s (save.js, step 1) instead of 10 s for 1 minute.
-  sub(/retry_every_ms:  10000/, 'retry_every_ms:  500');
-  sub(/retry_for_ms:    60000/, 'retry_for_ms:    2000');
+  sub(/retry_every_ms:  \d+/, 'retry_every_ms:  500');
+  sub(/retry_for_ms:    \d+/, 'retry_for_ms:    2000');
   // The notification address (intercepted), or (notify: false) empty,
   // whatever config.js holds.
   // (The block may hold commented-out lines before the live url.)
