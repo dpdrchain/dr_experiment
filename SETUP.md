@@ -1363,7 +1363,7 @@ no button): the participant contacts you, and you decide about the
 credit. The stop is stored with the session's progress, so a reload
 during the saving goes straight back to the saving (never to the task),
 and **reopening the link later shows the stop screen again** (no resume,
-no SONA).
+no SONA; a test code or a SONA test account starts a new session instead).
 
 ### Three-step saving
 
@@ -1380,7 +1380,7 @@ how it was saved.
    failed attempt, the next starts **10 seconds** later
    (`retry_every_ms`); no attempt starts more than **90 seconds** after the
    first (`retry_for_ms`). So at worst (every attempt hanging) about 2.5
-   minutes pass before step 2; attempts failing quickly are tried about 10
+   minutes pass before step 2; attempts failing quickly are tried 9
    times. From the first failure on, the screen says *"Your responses are
    being saved. Please keep this page open."* **If DataPipe answers "a file
    with this name already exists" (`FILE_EXISTS`) on any attempt, the

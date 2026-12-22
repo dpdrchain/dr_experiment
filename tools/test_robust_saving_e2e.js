@@ -50,7 +50,8 @@
  *          to SONA; the technical_stop notification.
  *      B3  catch trials do not break "3 in a row"; B4 "5 in a block" (not 3
  *          in a row), with practice failures not counted.
- *      B5  a real pilot link (index.html, test account 17411): the stop,
+ *      B5  a real pilot link (index.html, a real SONA ID; a SONA test
+ *          account would start a NEW session when the link is reopened): the stop,
  *          DataPipe failing, a reload while saving: straight back to the
  *          saving (never the task), the Apps Script copy (a new file name), the
  *          stop screen; opening the link again shows the stop text only.
@@ -679,13 +680,13 @@ const contactLink = (page, sel) => page.evaluate((s) => {
     }
 
     // =======================================================================
-    if (want('B5')) console.log('\nB5. A real pilot link, test account 17411: the stop, DataPipe failing, a reload while saving');
+    if (want('B5')) console.log('\nB5. A real pilot link, a real SONA ID: the stop, DataPipe failing, a reload while saving');
     if (want('B5')) {
       svc.reset();
       svc.counters = {};
       svc.plan.rest.responses = 'error';
       const ctx = await context();
-      const url = `index.html?code=${C.pilot_participant_study}&sona_id=17411&lang=en`;
+      const url = `index.html?code=${C.pilot_participant_study}&sona_id=55511&lang=en`;
       const cfg = { offsets: { pilot: 0 }, every: 1000, span: 8000 };
       let page = await open(ctx, url, cfg);
       const holding = hold(page, { main: [1, 2, 3] });
@@ -712,7 +713,7 @@ const contactLink = (page, sel) => page.evaluate((s) => {
       check('B5: DataPipe tried again after the reload under a NEW name (a new save time), then the encrypted copy to the Apps Script',
             svc.dataLog.length > before && files.length === 1 && afterName && afterName !== firstName &&
             /^pilot_participant_\*{5}_v5c_180_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d_saved\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(files[0].msg.data_filename_masked) &&
-            files[0].msg.phase === 'pilot' && files[0].msg.is_test === true, JSON.stringify(files.map((f) => f.msg.data_filename_masked)));
+            files[0].msg.phase === 'pilot' && files[0].msg.is_test === false, JSON.stringify(files.map((f) => f.msg.data_filename_masked)));
       check('B5: the copy decrypts: every row ended_early, end_reason images_failed, save_route apps_script, data_filename = the new name',
             rows.length > 10 && rows.every((x) => x.ended_early === 'true' && x.end_reason === 'images_failed' &&
                                               x.save_route === 'apps_script' && x.data_filename === afterName) &&
@@ -789,8 +790,8 @@ const contactLink = (page, sel) => page.evaluate((s) => {
       await autopilot(page, {});
       const att = uploads('responses');
       const lastAt = att.length ? att[att.length - 1].at : 0;
-      check(`C3: ${att.length} DataPipe attempts over ${Math.round((lastAt - (att[0] || {}).at) / 1000)} s (10 s after each failure, none after 90 s: 10)`,
-            att.length === 10 && lastAt - att[0].at >= 89000 && lastAt - att[0].at < 100000, JSON.stringify(att.map((a) => a.at - att[0].at)));
+      check(`C3: ${att.length} DataPipe attempts over ${Math.round((lastAt - (att[0] || {}).at) / 1000)} s (10 s after each failure, none starting after 90 s: 9)`,
+            att.length === 9 && lastAt - att[0].at >= 79000 && lastAt - att[0].at < 90000, JSON.stringify(att.map((a) => a.at - att[0].at)));
       const f = svc.files[0];
       check('C3: one message to the Apps Script, after the last attempt: an ordinary POST (fetch), text/plain, exactly the 8 fields; its reply read through the redirect, as from the real web app',
             svc.files.length === 1 && svc.echoes === 1 && f.at >= lastAt && f.rtype === 'fetch' && /^text\/plain/.test(f.ct) &&
