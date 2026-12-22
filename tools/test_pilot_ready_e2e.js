@@ -144,8 +144,8 @@ function configText(opts = {}) {
   sub(/rest_ms: 60000/, 'rest_ms: 300');
   sub(/image_fail_ms: 10000/, 'image_fail_ms: ' + (opts.failMs || 1500));
   if (!opts.realRetry) {
-    sub(/retry_every_ms:  10000/, 'retry_every_ms:  ' + (opts.every || 500));
-    sub(/retry_for_ms:    60000/, 'retry_for_ms:    ' + (opts.span || 2000));
+    sub(/retry_every_ms:  \d+/, 'retry_every_ms:  ' + (opts.every || 500));
+    sub(/retry_for_ms:    \d+/, 'retry_for_ms:    ' + (opts.span || 2000));
   }
   return c;
 }

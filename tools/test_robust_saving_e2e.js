@@ -50,15 +50,16 @@
  *          to SONA; the technical_stop notification.
  *      B3  catch trials do not break "3 in a row"; B4 "5 in a block" (not 3
  *          in a row), with practice failures not counted.
- *      B5  a real pilot link (index.html, test account 17411): the stop,
+ *      B5  a real pilot link (index.html, a real SONA ID; a SONA test
+ *          account would start a NEW session when the link is reopened): the stop,
  *          DataPipe failing, a reload while saving: straight back to the
- *          saving (never the task), the Apps Script copy (_resumed1), the
+ *          saving (never the task), the Apps Script copy (a new file name), the
  *          stop screen; opening the link again shows the stop text only.
  *   C. The three-step saving (the short SONA test, dev.html):
  *      C1  DataPipe failing twice then saving (every 10 s, real timing):
  *          "being saved", saved, back to SONA.
- *      C2  DataPipe's reply lost, then FILE_EXISTS: saved.
- *      C3  DataPipe failing for over a minute (real timing), the Apps Script
+ *      C2  DataPipe's reply lost, then FILE_EXISTS: the encrypted backup too, saved.
+ *      C3  DataPipe failing for 90 s (real timing), the Apps Script
  *          answering ok: the message is encrypted (no plaintext in it),
  *          decryptable with the test key, save_route 'apps_script'; back to
  *          SONA.
@@ -183,8 +184,8 @@ function configText(opts = {}) {
   sub(/rest_ms: 60000/, 'rest_ms: 300');
   sub(/image_fail_ms: 10000/, 'image_fail_ms: ' + (opts.failMs || 1500));
   if (!opts.realRetry) {
-    sub(/retry_every_ms:  10000/, 'retry_every_ms:  ' + (opts.every || 500));
-    sub(/retry_for_ms:    60000/, 'retry_for_ms:    ' + (opts.span || 2000));
+    sub(/retry_every_ms:  \d+/, 'retry_every_ms:  ' + (opts.every || 500));
+    sub(/retry_for_ms:    \d+/, 'retry_for_ms:    ' + (opts.span || 2000));
   }
   return c;
 }
@@ -679,13 +680,13 @@ const contactLink = (page, sel) => page.evaluate((s) => {
     }
 
     // =======================================================================
-    if (want('B5')) console.log('\nB5. A real pilot link, test account 17411: the stop, DataPipe failing, a reload while saving');
+    if (want('B5')) console.log('\nB5. A real pilot link, a real SONA ID: the stop, DataPipe failing, a reload while saving');
     if (want('B5')) {
       svc.reset();
       svc.counters = {};
       svc.plan.rest.responses = 'error';
       const ctx = await context();
-      const url = `index.html?code=${C.pilot_participant_study}&sona_id=17411&lang=en`;
+      const url = `index.html?code=${C.pilot_participant_study}&sona_id=55511&lang=en`;
       const cfg = { offsets: { pilot: 0 }, every: 1000, span: 8000 };
       let page = await open(ctx, url, cfg);
       const holding = hold(page, { main: [1, 2, 3] });
@@ -707,13 +708,15 @@ const contactLink = (page, sel) => page.evaluate((s) => {
       const files = svc.files;
       const plain = files.length ? decrypt(files[files.length - 1].msg.ciphertext) : null;
       const rows = plain ? parseCSV(plain) : [];
-      check('B5: DataPipe tried again after the reload, then the encrypted copy to the Apps Script, masked name ..._resumed1.csv',
-            svc.dataLog.length > before && files.length === 1 &&
-            /^pilot_participant_\*{5}_v5c_180_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d_resumed1\.csv$/.test(files[0].msg.data_filename_masked) &&
-            files[0].msg.phase === 'pilot' && files[0].msg.is_test === true, JSON.stringify(files.map((f) => f.msg.data_filename_masked)));
-      check('B5: the copy decrypts: every row ended_early, end_reason images_failed, save_route apps_script, data_filename ..._resumed1',
+      const firstName = svc.dataLog.length ? svc.dataLog[0].filename : '';
+      const afterName = svc.dataLog.length > before ? svc.dataLog[svc.dataLog.length - 1].filename : '';
+      check('B5: DataPipe tried again after the reload under a NEW name (a new save time), then the encrypted copy to the Apps Script',
+            svc.dataLog.length > before && files.length === 1 && afterName && afterName !== firstName &&
+            /^pilot_participant_\*{5}_v5c_180_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d_saved\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(files[0].msg.data_filename_masked) &&
+            files[0].msg.phase === 'pilot' && files[0].msg.is_test === false, JSON.stringify(files.map((f) => f.msg.data_filename_masked)));
+      check('B5: the copy decrypts: every row ended_early, end_reason images_failed, save_route apps_script, data_filename = the new name',
             rows.length > 10 && rows.every((x) => x.ended_early === 'true' && x.end_reason === 'images_failed' &&
-                                              x.save_route === 'apps_script' && /_resumed1\.csv$/.test(x.data_filename)) &&
+                                              x.save_route === 'apps_script' && x.data_filename === afterName) &&
             rows.filter((x) => x.block === 'pairs' && x.phase === 'main' && x.images_failed === 'true').length === 3,
             plain ? plain.slice(0, 200) : 'not decrypted');
       await sleep(6500);
@@ -761,7 +764,7 @@ const contactLink = (page, sel) => page.evaluate((s) => {
       await ctx.close();
     }
 
-    if (want('C2')) console.log('\nC2. DataPipe\'s reply lost, then FILE_EXISTS on the retry: saved');
+    if (want('C2')) console.log('\nC2. DataPipe\'s reply lost, then FILE_EXISTS on the retry: the encrypted backup too');
     if (want('C2')) {
       svc.reset();
       svc.plan.responses = ['drop', 'exists'];
@@ -770,15 +773,15 @@ const contactLink = (page, sel) => page.evaluate((s) => {
       await autopilot(page, {});
       const t = await textOf(page);
       const dbg = await page.evaluate(() => (document.querySelector('.debug-box') || {}).innerText || '');
-      check('C2: two attempts (dropped, FILE_EXISTS), counted as saved: the normal end screen, no Apps Script message, DataPipe\'s reply logged',
-            uploads('responses').length === 2 && /Your responses have been saved/.test(t) && svc.files.length === 0 &&
-            /FILE_EXISTS/.test(dbg) && /already existed/.test(dbg), JSON.stringify([uploads('responses').map((a) => a.what), dbg.slice(0, 300)]));
+      check('C2: two attempts (dropped, FILE_EXISTS), then the encrypted backup (FILE_EXISTS never ends the saving by itself): the normal end screen, DataPipe\'s reply logged',
+            uploads('responses').length === 2 && /Your responses have been saved/.test(t) && svc.files.length === 1 &&
+            /FILE_EXISTS/.test(dbg), JSON.stringify([uploads('responses').map((a) => a.what), svc.files.length, dbg.slice(0, 300)]));
       await sleep(6000);
       check('C2: back to SONA', svc.sona.length === 1, JSON.stringify(svc.sona));
       await ctx.close();
     }
 
-    if (want('C3')) console.log('\nC3. DataPipe failing for over a minute (real timing), the Apps Script answering ok');
+    if (want('C3')) console.log('\nC3. DataPipe failing for 90 s (real timing), the Apps Script answering ok');
     if (want('C3')) {
       svc.reset();
       svc.plan.rest.responses = 'error';
@@ -786,11 +789,12 @@ const contactLink = (page, sel) => page.evaluate((s) => {
       const page = await open(ctx, SHORT('SAVE03'), { realRetry: true });
       await autopilot(page, {});
       const att = uploads('responses');
-      check(`C3: ${att.length} DataPipe attempts over ${Math.round((att[att.length - 1].at - att[0].at) / 1000)} s (every 10 s for a minute: 7)`,
-            att.length === 7 && att[6].at - att[0].at >= 59000 && att[6].at - att[0].at < 66000, JSON.stringify(att.map((a) => a.at - att[0].at)));
+      const lastAt = att.length ? att[att.length - 1].at : 0;
+      check(`C3: ${att.length} DataPipe attempts over ${Math.round((lastAt - (att[0] || {}).at) / 1000)} s (10 s after each failure, none starting after 90 s: 9)`,
+            att.length === 9 && lastAt - att[0].at >= 79000 && lastAt - att[0].at < 90000, JSON.stringify(att.map((a) => a.at - att[0].at)));
       const f = svc.files[0];
       check('C3: one message to the Apps Script, after the last attempt: an ordinary POST (fetch), text/plain, exactly the 8 fields; its reply read through the redirect, as from the real web app',
-            svc.files.length === 1 && svc.echoes === 1 && f.at >= att[6].at && f.rtype === 'fetch' && /^text\/plain/.test(f.ct) &&
+            svc.files.length === 1 && svc.echoes === 1 && f.at >= lastAt && f.rtype === 'fetch' && /^text\/plain/.test(f.ct) &&
             JSON.stringify(Object.keys(f.msg)) === JSON.stringify(['type', 'data_filename_masked', 'phase', 'group', 'slot', 'is_test', 'is_dev', 'ciphertext']) &&
             f.msg.phase === 'test' && f.msg.group === 'participant' && f.msg.is_dev === true && /^dev_test_participant_\*{5}_v5c_180_/.test(f.msg.data_filename_masked),
             JSON.stringify(svc.files.map((x) => [x.rtype, x.ct, Object.keys(x.msg)])));
@@ -861,7 +865,7 @@ const contactLink = (page, sel) => page.evaluate((s) => {
       const plain = cf.length ? decrypt(cf[0].msg.ciphertext) : null;
       check(`C5: the contact upload tried again at the end (${cu.length} attempts), then its own message (masked dev_test_participant_contact_*****_...)`,
             cu.length >= 3 && cf.length === 1 && svc.files.length === 1 &&
-            /^dev_test_participant_contact_\*{5}_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(cf[0].msg.data_filename_masked) &&
+            /^dev_test_participant_contact_\*{5}_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d_saved\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/.test(cf[0].msg.data_filename_masked) &&
             !/Test Person|test\.person|SAVE05/.test(cf[0].body), JSON.stringify(svc.files.map((f) => f.msg.data_filename_masked)));
       check('C5: it decrypts to the contact file (name, email); the responses were saved by DataPipe as usual',
             plain && /Test Person/.test(plain) && /test\.person@example\.com/.test(plain) && savedUpload('responses').length === 1,

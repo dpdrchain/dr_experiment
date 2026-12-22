@@ -538,7 +538,7 @@ var ParticipantID = (function () {
         // shows only the completion message. Not for the superuser IDs,
         // nor in a session started with a test code.
         if (_id && !window.DEV_MODE && !_superuser && Loader.linkPhase() !== 'test' &&
-            Progress.isIdCompleted(_id)) {
+            !Loader.isTestSona() && Progress.isIdCompleted(_id)) {
           _alreadyCompleted = true;
           return;
         }

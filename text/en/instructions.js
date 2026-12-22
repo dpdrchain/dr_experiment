@@ -829,6 +829,13 @@ var TEXT_EN = {
       '<p>The study will return to full screen when you continue.</p>',
     resume_button: 'Continue',
 
+    // The same session is already open in another tab or window of this
+    // browser (main.js): this page shows only this.
+    other_tab_title: 'The study is already open',
+    other_tab_body:
+      '<p>The study is already open in another tab or window of this ' +
+      'browser. Please continue there, and close this page.</p>',
+
     // Shown, and nothing else, when the link of a completed session is
     // opened again in the same browser.
     completed:

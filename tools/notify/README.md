@@ -312,6 +312,48 @@ your **private** key (the one whose public key is in
 
 ---
 
+## Updating: new file names (save-fixes, December 2026)
+
+From this version on, every save has its own file name: the experiment
+adds the save time (`…_<session start>_saved<save time>.csv`, the contact
+file `…_contact_*****_<session start>_saved<upload time>.csv`), drops
+`_resumed<n>`, and may send an old session's rows as a **partial** backup
+(`…_partial<time>.csv`). The script checks the masked names strictly, so
+an old script would **ignore** the notifications and **refuse** the
+backups with the new names. **Publish the new script BEFORE the new
+experiment goes live** (before the branch GitHub Pages serves gets the new
+version). The new script accepts the old names and the new ones, so it
+can go first.
+
+### U9. Paste the new script and publish a new version
+
+1. Open the Apps Script project (from the log spreadsheet: **Extensions →
+   Apps Script**).
+2. Open **`Code.gs`**, select all, delete, and paste the whole of
+   `tools/notify/apps_script.gs` from this version. **Save**.
+3. `appsscript.json` is unchanged; nothing to do there.
+4. Run **`testCheck`** (no row, no email; the log says it passed) and
+   **`testBackup`** (one `[TEST] Backup file received: …` email, as in U5).
+5. **Deploy → Manage deployments** → select the existing deployment → the
+   **pencil** (Edit) → **Version: New version**, Description e.g.
+   `dpdr notify v3 (file names)` → **Deploy**. The Web app URL stays the
+   same (do **not** use "New deployment").
+6. Optional check from the experiment's page (as in U7), in the browser
+   console of the live site:
+   ```js
+   fetch(CONFIG.notify.url, { method: 'POST', body: JSON.stringify({ type: 'data_file' }) })
+     .then((r) => r.text()).then((t) => console.log('READABLE:', t));
+   ```
+   It prints `READABLE: {"ok":false,"error":"ignored"}`.
+7. Only now let GitHub Pages serve the new experiment version (merge the
+   pull request into the branch Pages serves).
+
+A partial backup arrives as **`Backup file received (PARTIAL): …`**, with
+`partial` in the `kind` column of the `backups` sheet: the rows of an
+unfinished session that was older than `CONFIG.progress.max_resume_hours`
+(24 h) when its link was opened again. Decrypt it as in U8.
+
+
 ## Good to know
 
 - **Changing the script later:** after editing `Code.gs`, use **Deploy →

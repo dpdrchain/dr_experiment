@@ -109,9 +109,15 @@ var BACKUP = {
 };
 
 var ISO_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/;
-var FILE_RE = /^(dev_)?(?:(test|pilot|main)_)?(participant|control)_\*{5}_[A-Za-z0-9_]{1,40}_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d(_resumed\d{1,3})?\.csv$/;
+// File names, old and new (both accepted, so the experiment can be updated
+// after this script): <session start>, then
+//   (old)  nothing, or _resumed<n>
+//   (new)  _saved<save time>       every save has its own name
+//          _partial<time>          the rows of an old session started again
+var FILE_RE = /^(dev_)?(?:(test|pilot|main)_)?(participant|control)_\*{5}_[A-Za-z0-9_]{1,40}_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d(_resumed\d{1,3}|_saved\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d|_partial\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)?\.csv$/;
+var PARTIAL_RE = /_partial\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/;
 // The contact file's masked name: <dev_><phase_><group>_contact_*****_<stamp>.csv
-var CONTACT_RE = /^(dev_)?(?:(test|pilot|main)_)?(participant|control)_contact_\*{5}_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.csv$/;
+var CONTACT_RE = /^(dev_)?(?:(test|pilot|main)_)?(participant|control)_contact_\*{5}_\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d(_saved\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)?\.csv$/;
 // One armored PGP message and nothing else.
 var PGP_RE = /^-----BEGIN PGP MESSAGE-----\r?\n(?:[A-Za-z0-9-]+: [^\r\n]*\r?\n)*\r?\n[A-Za-z0-9+\/=\r\n]+\r?\n-----END PGP MESSAGE-----\r?\n?$/;
 
@@ -320,21 +326,26 @@ function checkDataFile(text) {
   if (f[3] !== m.group) return null;
   if (typeof m.ciphertext !== 'string' || !PGP_RE.test(m.ciphertext)) return null;
   if (m.ciphertext.indexOf('-----BEGIN PGP MESSAGE-----', 1) !== -1) return null;
-  m.kind = CONTACT_RE.test(name) ? 'contact' : 'responses';
+  m.kind = CONTACT_RE.test(name) ? 'contact' : (PARTIAL_RE.test(name) ? 'partial' : 'responses');
   return m;
 }
 
 function backupSubject(m) {
   var test = (m.is_test || m.is_dev) ? '[TEST] ' : '';
-  return test + 'Backup file received: ' + (m.phase || 'dev') + ' / ' + m.group +
+  return test + 'Backup file received' + (m.kind === 'partial' ? ' (PARTIAL)' : '') + ': ' +
+         (m.phase || 'dev') + ' / ' + m.group +
          ' / slot ' + (m.slot === null ? '?' : m.slot) + ' (' + m.kind + ')';
 }
 
 function backupBody(m, fileName, fileId, now) {
-  return [backupSubject(m), '',
-    'DataPipe could not save this file, so the experiment encrypted it in the participant\'s',
-    'browser and sent it here. It is attached, and saved in Google Drive (folder "' +
-      BACKUP.FOLDER_NAME + '").', '',
+  var why = (m.kind === 'partial')
+    ? ['PARTIAL: an unfinished session stored in the participant\'s browser was older than',
+       'CONFIG.progress.max_resume_hours, so it was not resumed and a new session started.',
+       'These are its rows so far (every row says partial = true), encrypted in the browser.']
+    : ['DataPipe could not save this file (or answered that the name already exists), so',
+       'the experiment encrypted it in the participant\'s browser and sent it here.'];
+  return [backupSubject(m), ''].concat(why).concat([
+    'It is attached, and saved in Google Drive (folder "' + BACKUP.FOLDER_NAME + '").', '',
     'received: ' + Utilities.formatDate(now, NOTIFY.TZ, 'yyyy-MM-dd HH:mm:ss') + ' JST',
     'kind: ' + m.kind, 'phase: ' + m.phase, 'group: ' + m.group, 'slot: ' + m.slot,
     'is_test: ' + m.is_test, 'is_dev: ' + m.is_dev,
@@ -342,7 +353,7 @@ function backupBody(m, fileName, fileId, now) {
     'drive file: ' + fileName + ' (id ' + fileId + ')', '',
     'Decrypt it on the lab computer (tools/notify/README.md, "Decrypting a backup file"):',
     '  gpg --output <name>.csv --decrypt "' + fileName + '"',
-    'The decrypted file is plaintext: delete it after use.'].join('\n');
+    'The decrypted file is plaintext: delete it after use.']).join('\n');
 }
 
 // The Drive API (drive.file: only what this script created).

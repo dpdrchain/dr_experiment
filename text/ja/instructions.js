@@ -671,6 +671,13 @@ var TEXT_JA = {
       '<p>続けると、全画面表示に戻ります。</p>',
     resume_button: '続ける',
 
+    // The same session is already open in another tab or window of this
+    // browser (main.js): this page shows only this.
+    other_tab_title: '研究はすでに開かれています',
+    other_tab_body:
+      '<p>この研究は、このブラウザの別のタブまたはウィンドウですでに開かれて' +
+      'います。そちらで続けていただき、このページを閉じてください。</p>',
+
     completed:
       '<p>この実験はすでに完了しています。ご参加いただき、ありがとう' +
       'ございました。</p>',

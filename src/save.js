@@ -4,23 +4,30 @@
  * data: the plaintext CSV is never offered for download (except on
  * localhost, where nothing is uploaded).
  *
- *   STEP 1  DataPipe (GitHub Pages). If the upload fails, it is tried again
- *           every CONFIG.backup.retry_every_ms (10 s) for up to
- *           retry_for_ms (1 minute), while the screen says "Your responses
- *           are being saved. Please keep this page open." (end.saving_retry).
- *           The answers stay stored in the browser meanwhile (progress.js).
+ *   STEP 1  DataPipe (GitHub Pages). Each attempt may take up to
+ *           CONFIG.backup.attempt_timeout_ms (60 s: DataPipe replies only
+ *           once Zenodo has the file, and the file is several megabytes).
+ *           After a failed attempt, the next starts retry_every_ms (10 s)
+ *           later; no attempt starts more than retry_for_ms (90 s) after the
+ *           first. Meanwhile the screen says "Your responses are being
+ *           saved. Please keep this page open." (end.saving_retry), and the
+ *           answers stay stored in the browser (progress.js).
  *           DataPipe's replies:
  *             "Success"                         saved
  *             "Data received. ..."              saved (DataPipe uploads to
  *                                               Zenodo later: 'received')
- *             error FILE_EXISTS (or the older   saved, but ONLY on a retry
- *             OSF_FILE_EXISTS)                  of this page: the earlier
- *                                               attempt did arrive, its
- *                                               reply was lost. (DataPipe's
- *                                               own code, api-messages.ts.)
+ *             error FILE_EXISTS (or the older   NOT counted as saved: the
+ *             OSF_FILE_EXISTS)                  attempts stop and step 2
+ *                                               sends the encrypted backup
+ *                                               (a duplicate copy is
+ *                                               harmless, a lost file is
+ *                                               not). (DataPipe's own code,
+ *                                               api-messages.ts.)
  *             anything else                     failed
  *           Every reply is logged (console; datapipe_replies in the file of
- *           steps 2 and 3).
+ *           steps 2 and 3). Every save has its own file name (the save
+ *           time: Record.saveStamp), so FILE_EXISTS cannot come from an
+ *           earlier session.
  *   STEP 2  The CSV is ENCRYPTED in the browser with CONFIG.backup.
  *           public_key (OpenPGP.js 6.3.3, vendor/) and posted to the Apps
  *           Script (CONFIG.notify.url) as plain-text JSON:
@@ -96,7 +103,7 @@ var SaveFlow = (function () {
   // One attempt, with a time limit. -> { status: 'saved' | 'queued' |
   // 'exists' | 'failed', reply }
   function _pipeOnce(expId, filename, text) {
-    var wait = _B().attempt_timeout_ms || 20000;
+    var wait = _B().attempt_timeout_ms || 60000;
     return new Promise(function (resolve) {
       var done = false;
       var timer = setTimeout(function () {
@@ -125,26 +132,26 @@ var SaveFlow = (function () {
     });
   }
 
-  // Attempts until saved, or until retry_for_ms after the first attempt.
-  //   existsCounts(k): whether FILE_EXISTS counts as saved on attempt k
-  //   onRetry(): called before the first retry (the "being saved" screen)
-  function _step1(expId, filename, text, existsCounts, onRetry) {
-    var every = _B().retry_every_ms || 10000;
+  // Attempts until saved; after a failure, the next attempt starts
+  // retry_every_ms later, unless that is more than retry_for_ms after the
+  // first attempt started. FILE_EXISTS stops the attempts (step 2 next).
+  // -> { ok, status: 'saved' | 'queued' | 'exists' | 'failed', attempts }
+  function _step1(expId, filename, text, onRetry) {
+    var every = _B().retry_every_ms;
+    if (typeof every !== 'number') every = 10000;
     var span  = _B().retry_for_ms;
-    if (typeof span !== 'number') span = 60000;
+    if (typeof span !== 'number') span = 90000;
     var start = Date.now();
     var attempts = [];
     function attempt(k) {
       return _pipeOnce(expId, filename, text).then(function (r) {
         attempts.push(r.status + ': ' + String(r.reply).slice(0, 300));
         console.log('[Save] DataPipe ' + filename + ', attempt ' + (k + 1) + ': ' + r.status + ' ' + r.reply);
-        var ok = (r.status === 'saved' || r.status === 'queued' ||
-                  (r.status === 'exists' && existsCounts(k)));
-        if (ok) return { ok: true, status: r.status, attempts: attempts };
-        var next = start + (k + 1) * every;
-        if (next - start > span) return { ok: false, status: 'failed', attempts: attempts };
+        if (r.status === 'saved' || r.status === 'queued') return { ok: true, status: r.status, attempts: attempts };
+        if (r.status === 'exists') return { ok: false, status: 'exists', attempts: attempts };
+        if (Date.now() + every - start > span) return { ok: false, status: 'failed', attempts: attempts };
         if (k === 0 && onRetry) onRetry();
-        return _sleep(next - Date.now()).then(function () { return attempt(k + 1); });
+        return _sleep(every).then(function () { return attempt(k + 1); });
       });
     }
     return attempt(0);
@@ -243,12 +250,13 @@ var SaveFlow = (function () {
     }
     show(T.saving);
 
-    // The contact file first in parallel (it may still be uploading).
+    // The contact file first in parallel (it may still be uploading), and
+    // any partial file of an older session not sent yet (best effort).
     var contactDone = _contactStep1(retryScreen).then(function (c) { out.contact = c; });
+    var partialsDone = flushPartials().then(null, function () { return null; });
 
     var text = _csv(jsPsych, 'datapipe');
-    var responses = _step1(Platform.datapipeId(), filename, text,
-                           function (k) { return k > 0; }, retryScreen)
+    var responses = _step1(Platform.datapipeId(), filename, text, retryScreen)
       .then(function (r) {
         out.replies = r.attempts;
         if (r.ok) {
@@ -257,7 +265,8 @@ var SaveFlow = (function () {
           Notify.send(r.status === 'queued' ? 'received' : 'saved');
           return;
         }
-        // DataPipe failed for good: tell the researcher, then step 2.
+        // DataPipe failed for good, or answered FILE_EXISTS: tell the
+        // researcher, then step 2 (the encrypted backup).
         Notify.send('save_failed');
         retryScreen();
         return fromStep2(jsPsych, { replies: r.attempts }).then(function (r2) {
@@ -267,7 +276,7 @@ var SaveFlow = (function () {
         });
       });
 
-    return Promise.all([responses, contactDone]).then(function () {
+    return Promise.all([responses, contactDone, partialsDone]).then(function () {
       return _contactSteps23(out.contact).then(function (c) {
         out.contact = c;
         if (c && c.download) out.downloads.push(c.download);
@@ -308,9 +317,9 @@ var SaveFlow = (function () {
       c = ParticipantID.contactToSave();
       if (!c) return { route: 'datapipe', replies: ['saved by its first upload'] };
       if (!c.csv) return { route: null, replies: [], todo: c };
-      // Already tried once at the ID screen: FILE_EXISTS always counts.
-      return _step1(Platform.contactDatapipeId(), c.filename, c.csv,
-                    function () { return true; }, onRetry).then(function (r) {
+      // FILE_EXISTS (an earlier attempt of this same file may have
+      // arrived) also goes on to step 2: a duplicate copy is harmless.
+      return _step1(Platform.contactDatapipeId(), c.filename, c.csv, onRetry).then(function (r) {
         if (r.ok) {
           ParticipantID.contactSavedBy('datapipe', r.attempts.join(' | '));
           return { route: 'datapipe', replies: r.attempts };
@@ -324,7 +333,7 @@ var SaveFlow = (function () {
   function _contactSteps23(c) {
     if (!c || c.route) return Promise.resolve(c);
     var todo = c.todo;
-    var masked = Record.maskedContactFilename();
+    var masked = Record.maskContactName(todo.filename, ParticipantID.get());
     return _step2(masked, todo.csv, todo.encrypted).then(function (r) {
       if (r.ok) {
         ParticipantID.contactSavedBy('apps_script', r.reply);
@@ -335,6 +344,49 @@ var SaveFlow = (function () {
       return { route: 'download', replies: c.replies, appsReply: r.reply,
                download: ct ? { what: 'contact', filename: todo.filename + '.asc', text: ct } : null };
     });
+  }
+
+  // -----------------------------------------------------------------------
+  // The partial file of an older session started again (main.js,
+  // CONFIG.progress.max_resume_hours): its rows so far, encrypted and sent
+  // as a backup (step 2), with "_partial<time>" in its name. If the Apps
+  // Script cannot be reached, the ENCRYPTED copy is kept in this browser
+  // (dpdr.partial|<masked name>) and sent again at the next saving
+  // (flushPartials). Never plaintext.
+  // -> Promise of { ok, reply }
+  // -----------------------------------------------------------------------
+  var PENDING = 'dpdr.partial|';
+  function _store() { try { return window.localStorage; } catch (e) { return null; } }
+  function sendPartial(csv, maskedName) {
+    return encrypt(csv).then(function (ct) {
+      return _step2(maskedName, null, ct).then(function (r) {
+        if (!r.ok) {
+          var ls = _store();
+          try { if (ls) ls.setItem(PENDING + maskedName, ct); } catch (e) { /* nothing more to do */ }
+        }
+        return { ok: r.ok, reply: r.reply };
+      });
+    }, function (e) {
+      console.error('[Save] the partial file could not be encrypted', e);
+      return { ok: false, reply: 'encryption failed: ' + _describe(e) };
+    });
+  }
+  function flushPartials() {
+    var ls = _store(), keys = [];
+    try {
+      for (var i = 0; ls && i < ls.length; i++) {
+        var k = ls.key(i);
+        if (k && k.indexOf(PENDING) === 0) keys.push(k);
+      }
+    } catch (e) { return Promise.resolve(); }
+    return Promise.all(keys.map(function (k) {
+      var ct = null;
+      try { ct = ls.getItem(k); } catch (e) { ct = null; }
+      if (!ct) return null;
+      return _step2(k.slice(PENDING.length), null, ct).then(function (r) {
+        if (r.ok) { try { ls.removeItem(k); } catch (e) { /* ignore */ } }
+      });
+    }));
   }
 
   // Pavlovia (no separate contact file there: it is in the response file).
@@ -360,5 +412,7 @@ var SaveFlow = (function () {
     afterPavloviaFailure: afterPavloviaFailure,
     encrypt:              encrypt,
     download:             download,
+    sendPartial:          sendPartial,
+    flushPartials:        flushPartials,
   };
 })();

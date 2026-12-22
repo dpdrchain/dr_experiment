@@ -109,7 +109,7 @@ waits for the images, as at the start. Where it continues:
 | a break | that break screen |
 | the rest | the rest screen, with the time that remained |
 | the word ratings or the CDS items | that part again from its first screen (the words keep their order) |
-| the saving step | the saving step, under a distinct file name (`…_resumed<n>.csv`, recorded as `data_filename`) |
+| the saving step (or the encrypted download screen) | the saving step again, under a new file name (a new `_saved<save time>`, recorded as `data_filename`) |
 
 The assignment, lists, order, catch targets and breaks continue exactly as
 before. Trials and screens completed before the interruption are kept and
@@ -330,6 +330,7 @@ tools/test_image_reveal_e2e.js  browser test of how a trial's two images are pre
 tools/test_robust_saving_e2e.js browser test of the counter offset, image time limit, technical stop and three-step saving
 tools/test_pilot_ready_e2e.js   browser test of active_phases (codes of a phase not in use refused) and the contact file's group, link_phase, link_id
 tools/test_page_language_e2e.js browser test of no browser translation (lang, notranslate, title, page_translated) and the new texts
+tools/test_save_fixes_e2e.js    browser test: saved sessions never resumed, unique file names, FILE_EXISTS -> backup, slow replies, old sessions, one tab
 tools/notify/apps_script.gs     the Google Apps Script: save notifications, and the encrypted backup files (Drive + email)
 tools/notify/appsscript.json    its manifest (time zone, the narrow permissions, the web app)
 tools/notify/README.md          how to set it up (step by step), and how to test it
@@ -465,7 +466,8 @@ In `config.js`:
 | `datapipe.slot_offsets` | one offset (0 to 127) per real responses experiment: slot = ((number − offset) mod 128) + 1. 0 unless a real experiment was tested before recruiting; then the last test's `datapipe_condition` + 1. `SETUP.md` §3 |
 | `sona.test_ids` | SONA IDs of the lab's SONA test accounts (`'24722'`, `'17411'`): on a real link they run like a real session but with `is_test = true` and `[TEST]` notifications. `SETUP.md` §6a |
 | `backup.public_key` | the researchers' OpenPGP public key, which encrypts the backup copy (Apps Script) and the download. Empty or invalid: an error with debug off. `SETUP.md` §6d |
-| `backup.retry_every_ms`, `retry_for_ms` | DataPipe tried again every 10 s for 1 minute before the encrypted copy (`SETUP.md` §6d) |
+| `backup.attempt_timeout_ms`, `retry_every_ms`, `retry_for_ms` | one DataPipe attempt may take up to 60 s; after a failure the next starts 10 s later; none starts more than 90 s after the first. FILE_EXISTS stops the attempts and sends the encrypted copy (`SETUP.md` §6d) |
+| `progress.max_resume_hours` | a stored, unsaved session last active longer ago (24 h) is not resumed: its rows go out as an encrypted partial backup, and a new session starts, keeping a study code's slot (`SETUP.md` §6d) |
 | `timing.image_fail_ms` | a pair not ready after this long (10 000) is skipped and recorded `images_failed` |
 | `technical_stop` | stop the session after 3 failed main image trials in a row or 5 in a block (`SETUP.md` §6d) |
 
