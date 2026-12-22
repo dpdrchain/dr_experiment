@@ -418,6 +418,38 @@ console.log('\ndata files: caps');
         !('SAVES_2000-01-01' in d.store) && !('BACKUP_EMAILS_2000-01-01' in d.store) && ('EMAILS_2000-01-01' in d.store), JSON.stringify(d.store));
 }
 
+console.log('\nfile names: old and new (save time, partial)');
+{
+  const N = 'pilot_control_*****_v5c_180_2026-12-21T15-25-12';
+  const nm = (name) => { const m = sample('saved'); m.phase = 'pilot'; m.group = 'control'; m.is_test = true;
+                         m.data_filename_masked = name; return ok(m); };
+  check('notification: the old names are still accepted (plain, _resumed<n>)', nm(N + '.csv') && nm(N + '_resumed3.csv'));
+  check('notification: the new name with _saved<save time> is accepted', nm(N + '_saved2026-12-22T13-02-51.csv'));
+  check('notification: _saved and _resumed together, or a malformed save time, are refused',
+        !nm(N + '_saved2026-12-22T13-02-51_resumed1.csv') && !nm(N + '_saved2026-12-22.csv') && !nm(N + '_saved.csv'));
+  const df = (name) => { const d = dsample(); d.phase = 'pilot'; d.group = 'control';
+                         d.data_filename_masked = name; return base.g.checkDataFile(JSON.stringify(d)); };
+  check('data file: old and new responses names accepted, kind "responses"',
+        (df(N + '.csv') || {}).kind === 'responses' && (df(N + '_saved2026-12-22T13-02-51.csv') || {}).kind === 'responses');
+  check('data file: a partial file (_partial<time>) accepted, kind "partial"',
+        (df(N + '_partial2026-12-23T09-00-00.csv') || {}).kind === 'partial');
+  check('data file: the contact file, old and new (_saved<upload time>), kind "contact"',
+        (df('pilot_control_contact_*****_2026-12-21T15-25-12.csv') || {}).kind === 'contact' &&
+        (df('pilot_control_contact_*****_2026-12-21T15-25-12_saved2026-12-21T15-26-30.csv') || {}).kind === 'contact');
+  check('data file: a contact name with _resumed or _partial is refused',
+        df('pilot_control_contact_*****_2026-12-21T15-25-12_resumed1.csv') === null &&
+        df('pilot_control_contact_*****_2026-12-21T15-25-12_partial2026-12-23T09-00-00.csv') === null);
+  const s = sandbox(CONF);
+  const d = dsample(); d.data_filename_masked = 'test_participant_*****_v5c_180_2026-12-08T14-32-05_partial2026-12-23T09-00-00.csv';
+  const r = JSON.parse(s.g.doPost({ postData: { contents: JSON.stringify(d) } }).text);
+  check('a partial backup: saved, emailed as "[TEST] Backup file received (PARTIAL): test / participant / slot 7 (partial)", the body says why',
+        r.ok === true && s.mails.length === 1 &&
+        s.mails[0].subject === '[TEST] Backup file received (PARTIAL): test / participant / slot 7 (partial)' &&
+        /PARTIAL: an unfinished session/.test(s.mails[0].body) && s.backups[1][1] === 'partial' &&
+        /_partial2026-12-23T09-00-00_[A-Za-z0-9]{6}\.csv\.asc$/.test(s.drive.files[0].name),
+        JSON.stringify([s.mails[0] && s.mails[0].subject, s.backups[1], s.drive.files[0] && s.drive.files[0].name]));
+}
+
 console.log('\ndata files: editor helpers');
 {
   const s = sandbox(CONF);
