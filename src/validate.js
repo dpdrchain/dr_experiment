@@ -806,6 +806,7 @@ var Validate = (function () {
        'end.fail_download_two', 'end.fail_keep_open', 'end.fail_no_file', 'end.fail_button', 'end.fail_button_n',
        'end.fail_done', 'end.fail_done_two', 'end.fail_done_sona_two',
        'stop.title', 'stop.problem', 'stop.saved', 'stop.contact', 'page_title',
+      'session.other_tab_title', 'session.other_tab_body',
        'condition.wait', 'condition.retry_title', 'condition.retry_body',
        'condition.retry_again', 'condition.retry_button'].forEach(function (k) {
         need(lang, 'TEXT.' + k, _get(T, k));

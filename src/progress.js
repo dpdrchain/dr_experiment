@@ -58,8 +58,28 @@
  *     run their link again);
  *   - for a typed ID that has completed, except the superuser IDs and any
  *     session started with a test code (the second safeguard).
- * A session started with a test code writes no completion record, and a
- * superuser ID no ID record, so neither can block a later session.
+ * A session started with a test code, or by a SONA test account
+ * (CONFIG.sona.test_ids), writes no completion record, and a superuser ID
+ * no ID record, so none of them can block a later session: reopening the
+ * link starts a NEW session (never the old one: its stored progress was
+ * deleted when it was saved).
+ *
+ * WHEN: the completion is recorded and the stored progress deleted as soon
+ * as the responses are confirmed saved (main.js, _afterSave), before the
+ * end screen and the return to SONA. If the saving fell to the encrypted
+ * download, the stored progress stays until every file has been
+ * downloaded: a reload saves again (all three steps, under a new name).
+ *
+ * AN OLD SESSION (CONFIG.progress.max_resume_hours, main.js): a stored,
+ * unsaved session last active longer ago is not resumed (lastActive,
+ * storedRows: its rows go out as an encrypted partial backup) and a new
+ * session starts, keeping a study code's slot.
+ *
+ * TWO TABS: a session runs in one tab only. Before starting, a page asks
+ * the other tabs of this browser whether one is running this session
+ * (otherTab: a BroadcastChannel message, answered at once even by a tab in
+ * the background); if one is, it shows only "already open in another tab"
+ * (main.js). Without BroadcastChannel there is no check.
  * ========================================================================= */
 
 var Progress = (function () {
@@ -187,6 +207,72 @@ var Progress = (function () {
     return { key: key, cp: cp, m: _get(PREFIX + key + '|m') || {}, log: log };
   }
 
+  // When a stored session was last active (an ISO time), from its "where
+  // the session is" record, its restart point or its creation.
+  function lastActive(stored) {
+    if (!stored) return null;
+    var m = stored.m || {}, cp = stored.cp || {}, log = stored.log || {};
+    var times = [m.last_saved_at, m.left_at, cp.at, log.created_at].filter(function (t) {
+      return typeof t === 'string' && !isNaN(Date.parse(t));
+    });
+    if (!times.length) return null;
+    times.sort(function (a, b) { return Date.parse(b) - Date.parse(a); });
+    return times[0];
+  }
+
+  // Every stored row of a session, as recorded (its session columns from
+  // the restart point put back), for its partial backup (main.js).
+  function storedRows(key, stored) {
+    var props = (stored && stored.cp && stored.cp.props) || {};
+    var rows = [];
+    for (var n = 0; ; n++) {
+      var row = _get(PREFIX + key + '|r|' + n);
+      if (!row) break;
+      var full = {};
+      for (var p in props) if (Object.prototype.hasOwnProperty.call(props, p)) full[p] = props[p];
+      for (var k in row) if (Object.prototype.hasOwnProperty.call(row, k)) full[k] = row[k];
+      rows.push(full);
+    }
+    return rows;
+  }
+
+  // -----------------------------------------------------------------------
+  // Two tabs. The tab running a session answers "mine" when another tab
+  // asks about the same session key. otherTab(key, cb): cb(true) when
+  // another tab answered within 400 ms, else cb(false).
+  // -----------------------------------------------------------------------
+  var CHANNEL = 'dpdr-sessions';
+  var _channel = null;
+  var _tabId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  function _bc() {
+    if (_channel || typeof BroadcastChannel === 'undefined') return _channel;
+    try {
+      _channel = new BroadcastChannel(CHANNEL);
+      _channel.onmessage = function (ev) {
+        var d = ev && ev.data;
+        if (d && d.q === 'who' && d.from !== _tabId && _key && d.key === _key) {
+          _channel.postMessage({ a: 'mine', key: d.key, to: d.from, from: _tabId });
+        }
+      };
+    } catch (e) { _channel = null; }
+    return _channel;
+  }
+  function otherTab(key, cb) {
+    var ch = _bc();
+    if (!ch) { cb(false); return; }
+    var answered = false;
+    var listen = function (ev) {
+      var d = ev && ev.data;
+      if (d && d.a === 'mine' && d.to === _tabId && d.key === key) answered = true;
+    };
+    ch.addEventListener('message', listen);
+    ch.postMessage({ q: 'who', key: key, from: _tabId });
+    setTimeout(function () {
+      ch.removeEventListener('message', listen);
+      cb(answered);
+    }, 400);
+  }
+
   // Delete the stored progress of one link (or of this session).
   function clear(key) {
     _keys(PREFIX + (key || _key) + '|').forEach(_remove);
@@ -242,6 +328,7 @@ var Progress = (function () {
   function start(jsPsych, key, resume, devConfig) {
     _jsPsych = jsPsych;
     _key = key;
+    _bc();               // from now on, this tab answers for this session
     _resume = resume || null;
     if (!available()) return;
 
@@ -588,6 +675,9 @@ var Progress = (function () {
     available:          available,
     sessionKey:         sessionKey,
     find:               find,
+    lastActive:         lastActive,
+    storedRows:         storedRows,
+    otherTab:           otherTab,
     clear:              clear,
     register:           register,
     tag:                tag,

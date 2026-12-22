@@ -777,6 +777,59 @@ function _completedScreen(kind) {
 }
 
 // ---------------------------------------------------------------------------
+// The same session is already running in another tab of this browser: this
+// tab shows only that. Nothing is recorded or uploaded.
+// ---------------------------------------------------------------------------
+function _otherTabScreen() {
+  var S = Loader.text().session;
+  jsPsych.run([{
+    type: jsPsychHtmlKeyboardResponse,
+    stimulus: '<div class="card"><h2>' + S.other_tab_title + '</h2>' + S.other_tab_body + '</div>',
+    choices: 'NO_KEYS',
+    data: { block: 'other_tab' },
+  }]);
+}
+
+// ---------------------------------------------------------------------------
+// An old stored session (CONFIG.progress.max_resume_hours).
+// ---------------------------------------------------------------------------
+function _tooOld(stored) {
+  var hours = (CONFIG.progress && CONFIG.progress.max_resume_hours) || 24;
+  var last = Progress.lastActive(stored);
+  return !!last && (Date.now() - Date.parse(last)) > hours * 3600 * 1000;
+}
+
+// Its rows so far go out as an encrypted backup, its name ending in
+// _partial<now>.csv (and the rows saying partial = true), and its stored
+// slot is kept for the new session. -> { slot, start, lastActive, sent }
+function _startAgain(key, stored) {
+  var mods = (stored.cp && stored.cp.mods) || {};
+  var rec = mods.record || {};
+  var part = mods.participant || {};
+  var last = Progress.lastActive(stored);
+  var start = rec.sessionStart || ((stored.cp && stored.cp.props) || {}).session_start_time || null;
+  console.log('[Progress] the stored session (started ' + start + ', last active ' + last +
+              ') is older than ' + ((CONFIG.progress && CONFIG.progress.max_resume_hours) || 24) +
+              ' h: not resumed; its rows go out as a partial backup, and a new session starts.');
+  var rows = Progress.storedRows(key, stored);
+  var sent;
+  if (!rows.length) {
+    sent = Promise.resolve({ ok: true, reply: 'no rows' });
+  } else {
+    var dc = jsPsych.data.get().filterCustom(function () { return false; });
+    rows.forEach(function (r) {
+      r.partial = true;
+      r.partial_last_active = last;
+      r.save_route = 'apps_script';
+      dc.push(r);
+    });
+    sent = SaveFlow.sendPartial(dc.csv(), Record.partialFilename('*****', start));
+  }
+  return { slot: mods.slot || null, start: start, lastActive: last, sent: sent,
+           participant: part.id || null };
+}
+
+// ---------------------------------------------------------------------------
 // The screen that opens a resumed session. Only Continue is offered.
 // ---------------------------------------------------------------------------
 function _resumeScreen() {
@@ -862,7 +915,9 @@ function runExperiment(opts) {
   // fullscreen, but suppressing it removes any chance of the screen
   // shifting under the participant mid-trial. Text fields are exempt so
   // the ID entry still behaves normally.
-  document.addEventListener('keydown', function (e) {
+  // (Once per page: runExperiment runs twice, before and after the
+  // two-tab check.)
+  if (!window.__dpdrKeys) window.__dpdrKeys = true, document.addEventListener('keydown', function (e) {
     var tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].indexOf(e.key) !== -1) {
@@ -937,7 +992,35 @@ function runExperiment(opts) {
   // link_id, plus the sona_id for a study code)? index.html resumes it;
   // dev.html only when its menu says so (opts.resume).
   var key = Progress.sessionKey(linkPid);
+
+  // A session runs in one tab only: if another tab of this browser is
+  // running this session, this one shows only "already open in another
+  // tab" (nothing recorded). Asked once, then runExperiment again.
+  if (!(opts && opts._tabChecked)) {
+    Progress.otherTab(key, function (busy) {
+      if (busy) {
+        console.log('[Progress] this session is already running in another tab.');
+        _otherTabScreen();
+        return;
+      }
+      var o = {};
+      for (var p in (opts || {})) if (Object.prototype.hasOwnProperty.call(opts, p)) o[p] = opts[p];
+      o._tabChecked = true;
+      runExperiment(o);
+    });
+    return;
+  }
+
   var stored = (window.DEV_MODE && !(opts && opts.resume)) ? null : Progress.find(key);
+
+  // An old session (last active more than CONFIG.progress.max_resume_hours
+  // ago) is not resumed: its rows so far go out as an encrypted backup
+  // marked partial, and a new session starts, keeping a study code's slot.
+  var previous = null;
+  if (stored && _tooOld(stored)) {
+    previous = _startAgain(key, stored);
+    stored = null;
+  }
   // A study code's slot, once DataPipe has given it: stored at once, so a
   // reload or a resume reuses it and never asks again.
   Progress.register('slot', Loader.slotState, Loader.restoreSlot);
@@ -954,6 +1037,28 @@ function runExperiment(opts) {
   PairsPhase.setStopHandler(_technicalStop);
   // Restores the modules and the rows, before the timeline is built.
   Progress.start(jsPsych, key, stored, window.DEV_MODE ? _devConfig() : null);
+  if (previous) {
+    // The new session keeps the old one's slot (a study code: no new
+    // request to DataPipe's counter) and says which session it replaces.
+    if (previous.slot && Loader.isStudy()) {
+      Loader.restoreSlot(previous.slot);
+      if (Loader.slot()) Record.stampSlot(jsPsych);
+    }
+    jsPsych.data.addProperties({
+      previous_session_start:          previous.start,
+      previous_session_last_active:    previous.lastActive,
+      previous_session_partial_backup: 'sending',
+    });
+    previous.sent.then(function (r) {
+      jsPsych.data.addProperties({
+        previous_session_partial_backup: r.ok ? 'sent' : ('not sent (kept encrypted in this browser, ' +
+                                                          'sent at the next saving): ' + String(r.reply).slice(0, 200)),
+      });
+    });
+  } else {
+    jsPsych.data.addProperties({ previous_session_start: null, previous_session_last_active: null,
+                                 previous_session_partial_backup: null });
+  }
 
   // A session that had stopped (technical stop) and was reloaded before its
   // stop screen: straight to the saving and the stop screen, never back to
