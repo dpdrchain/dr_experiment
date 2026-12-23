@@ -165,7 +165,7 @@ var CONFIG = {
     // real participant then gets slot 1 (SETUP.md, "The counter offset").
     // Recorded as slot_offset on every row. The test experiment has none.
     slot_offsets: {
-      pilot: { participant: 0, control: 0 },
+      pilot: { participant: 0, control: 5 },
       main:  { participant: 0, control: 0 },
     },
     // Milliseconds to wait for DataPipe's reply to a condition request
@@ -222,7 +222,8 @@ var CONFIG = {
     completion_urls: {
       pilot: {
         participant: 'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=427&credit_token=4a8b455400954c56a9afad808234ab24&survey_code=',
-        control:     'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=427&credit_token=4a8b455400954c56a9afad808234ab24&survey_code=',
+        // control:     'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=427&credit_token=4a8b455400954c56a9afad808234ab24&survey_code=',
+        control:     'https://bs-hokudai.sona-systems.com/webstudy_credit.aspx?experiment_id=430&credit_token=413f64d1a8a04c1faf184d4f72f96999&survey_code='
       },
       main: {
         participant: '[MAIN PARTICIPANT COMPLETION URL]',
